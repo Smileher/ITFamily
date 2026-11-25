@@ -503,7 +503,10 @@
 .circle-sort button { border: 0; border-radius: 999px; padding: 7px 13px; color: var(--muted); background: transparent; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
 .circle-sort button[aria-pressed="true"] { color: var(--accent); background: var(--paper); }
 .circle-card { margin-bottom: 0; padding: 18px; border: 1px solid var(--border); border-radius: 15px; background: var(--paper); }
-.circle-card.selected { border-color: var(--accent); }
+.app .circle-card.selected {
+  background: color-mix(in srgb, var(--accent-soft) 65%, var(--paper));
+  box-shadow: inset 2px 0 var(--accent);
+}
 .circle-identity { display: flex; gap: 10px; align-items: flex-start; }
 .circle-person { min-width: 0; flex: 1; }
 .circle-person > div:first-child { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 14px; overflow-wrap: anywhere; }

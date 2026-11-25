@@ -524,6 +524,7 @@ export default function CircleView({
                       <Identity post={post} />
                       <button
                         className="circle-open"
+                        aria-current={selected?.id === post.id || undefined}
                         onClick={() => void open(post)}
                         aria-label={`打开帖子：${post.title || post.user?.userNick}`}
                       >
