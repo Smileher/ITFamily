@@ -154,6 +154,7 @@ export default function App() {
     action: () => Promise<void>;
   } | null>(null);
   const feedGeneration = useRef(0);
+  const feedPending = useRef(false);
   const articleGeneration = useRef(0);
   const selectedRef = useRef(selected);
   const readerCleared = useRef(false);
@@ -442,35 +443,34 @@ export default function App() {
       if (token === articleGeneration.current) setArticleLoading(false);
     }
   }
+  const canLoadMore = view === "news" && more && !query && items.length > 0 && items.length < 500;
+
   async function loadFeed(append = false, refresh = false) {
+    if (append && feedPending.current) return;
     const token = ++feedGeneration.current;
+    feedPending.current = true;
     setLoading(true);
     setError("");
     try {
       let values: NewsItem[];
       let offline = false;
+      let hasMore = false;
       if (view === "history") {
         values = await backend.items(view);
-        setMore(false);
       } else if (view === "deals") {
         const response = await backend.deals(refresh);
         values = response.data;
         offline = response.stale;
-        setMore(false);
       } else {
         const cursor = append ? cursorFor(items) : null;
         const response = await backend.news(channel, cursor, refresh);
         values = response.data;
         offline = response.stale;
-        setMore(
-          values.length > 0 &&
-            !(
-              append &&
-              values.every((item) => items.some((old) => old.id === item.id))
-            ),
-        );
+        const existingIds = new Set(append ? items.map((item) => item.id) : []);
+        hasMore = values.some((item) => !existingIds.has(item.id));
       }
       if (token !== feedGeneration.current) return;
+      setMore(hasMore);
       setItems((current) => (append ? mergeNews(current, values) : values));
       setStatus(
         offline
@@ -489,7 +489,10 @@ export default function App() {
     } catch (e) {
       if (token === feedGeneration.current) setError(errorText(e));
     } finally {
-      if (token === feedGeneration.current) setLoading(false);
+      if (token === feedGeneration.current) {
+        feedPending.current = false;
+        setLoading(false);
+      }
     }
   }
   useEffect(() => {
@@ -500,6 +503,7 @@ export default function App() {
       void loadFeed();
     } else {
       feedGeneration.current += 1;
+      feedPending.current = false;
       setLoading(false);
     }
     return () => {
@@ -605,6 +609,7 @@ export default function App() {
       return;
     }
     const token = ++feedGeneration.current;
+    feedPending.current = true;
     setLoading(true);
     try {
       const values = await backend.search(keyword);
@@ -615,7 +620,10 @@ export default function App() {
     } catch (e) {
       if (token === feedGeneration.current) setError(errorText(e));
     } finally {
-      if (token === feedGeneration.current) setLoading(false);
+      if (token === feedGeneration.current) {
+        feedPending.current = false;
+        setLoading(false);
+      }
     }
   }
   async function syncLogin() {
@@ -861,7 +869,11 @@ export default function App() {
                     ? "IT之家首页公开推荐的好物与优惠"
                     : "与你一起，发现科技新鲜事"}
             </div>
-            <div className="feed-scroll">
+            <div className="feed-scroll" onScroll={({ currentTarget }) => {
+              if (!canLoadMore || loading || error) return;
+              const { scrollHeight, clientHeight, scrollTop } = currentTarget;
+              if (scrollHeight - clientHeight - scrollTop <= 2) void loadFeed(true);
+            }}>
               {loading && !items.length ? (
                 <div className="loading-center">
                   <Spinner size="small" label="正在获取资讯" />
@@ -913,11 +925,7 @@ export default function App() {
                   </Button>
                 </div>
               )}
-              {view === "news" &&
-                more &&
-                !query &&
-                items.length > 0 &&
-                items.length < 500 && (
+              {canLoadMore && (
                   <Button
                     className="load-more"
                     appearance="subtle"

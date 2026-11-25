@@ -206,6 +206,7 @@ export default function CircleView({
   onLogin: () => void;
   registerFlush: (flush: () => Promise<void>) => void;
 }) {
+  const [columnCount, setColumnCount] = useState(1);
   const [tab, setTab] = useState<"latest" | "recommend">("latest");
   const [menu, setMenu] = useState(2000000002);
   const [topic, setTopic] = useState<CircleTopic | null>(null);
@@ -229,6 +230,7 @@ export default function CircleView({
   const [actionBusy, setActionBusy] = useState(false);
   const actionPending = useRef(false);
   const generation = useRef(0);
+  const feedPending = useRef(false);
   const detailGeneration = useRef(0);
   const commentGeneration = useRef(0);
   const scroll = useRef<HTMLDivElement>(null);
@@ -257,7 +259,9 @@ export default function CircleView({
     finally { actionPending.current = false; setActionBusy(false); }
   }
   async function load(append = false, refresh = false) {
+    if (append && feedPending.current) return;
     const token = ++generation.current;
+    feedPending.current = true;
     setLoading(true);
     setError("");
     try {
@@ -295,9 +299,24 @@ export default function CircleView({
     } catch (e) {
       if (token === generation.current) setError(errorText(e));
     } finally {
-      if (token === generation.current) setLoading(false);
+      if (token === generation.current) {
+        feedPending.current = false;
+        setLoading(false);
+      }
     }
   }
+  useEffect(() => {
+    const medium = matchMedia("(min-width: 691px)");
+    const wide = matchMedia("(min-width: 1100px)");
+    const update = () => setColumnCount(wide.matches ? 3 : medium.matches ? 2 : 1);
+    update();
+    medium.addEventListener("change", update);
+    wide.addEventListener("change", update);
+    return () => {
+      medium.removeEventListener("change", update);
+      wide.removeEventListener("change", update);
+    };
+  }, []);
   useEffect(() => {
     setPosts([]);
     setSelected(null);
@@ -406,6 +425,12 @@ export default function CircleView({
           [2000000003, "热门"],
           [2000000004, "精华"],
         ] as const);
+  // Appending posts keeps the existing cards in their columns and avoids rebalancing.
+  const columns: CirclePost[][] = Array.from({ length: selected ? 1 : columnCount }, () => []);
+  for (const [index, post] of posts.entries()) {
+    if (!blockedIds.has(post.user?.id)) columns[index % columns.length].push(post);
+  }
+
   return (
     <section className="circle-page" aria-label="圈子">
       <header className="circle-heading">
@@ -446,7 +471,11 @@ export default function CircleView({
               </button>
             )}
           </div>
-          <div className="circle-feed-scroll">
+          <div className="circle-feed-scroll" onScroll={({ currentTarget }) => {
+            if (!more || loading || error) return;
+            const { scrollHeight, clientHeight, scrollTop } = currentTarget;
+            if (scrollHeight - clientHeight - scrollTop <= 2) void load(true);
+          }}>
             {!topic && !!topics.length && (
               <section className="circle-topics" aria-label="热门话题">
                 <h2>热门话题</h2>
@@ -484,57 +513,61 @@ export default function CircleView({
             {loading && !posts.length && (
               <Spinner size="small" label="正在读取圈子" />
             )}
-            {posts
-              .filter((post) => !blockedIds.has(post.user?.id))
-              .map((post) => (
-                <article
-                  className={`circle-card ${selected?.id === post.id ? "selected" : ""}`}
-                  key={post.id}
-                >
-                  <Identity post={post} />
-                  <button
-                    className="circle-open"
-                    onClick={() => void open(post)}
-                    aria-label={`打开帖子：${post.title || post.user?.userNick}`}
-                  >
-                    <span>
-                      <CommentText
-                        value={
-                          [
-                            post.title,
-                            post.contents
-                              ?.filter((item) => item.type === 0)
-                              .map((item) => item.content)
-                              .join(""),
-                          ]
-                            .filter(Boolean)
-                            .join("\n") || "图片帖子"
-                        }
-                      />
-                    </span>
-                  </button>
-                  <PostContent
-                    post={{ ...post, contents: [], title: undefined }}
-                    preview
-                    onImage={onImage}
-                  />
-                  <div className="circle-tags">
-                    {post.topics?.map((item) => (
-                      <button key={item.id} onClick={() => setTopic(item)}>
-                        # {item.name}
+            <div className="circle-columns">
+              {columns.map((column, index) => (
+                <div className="circle-column" key={index}>
+                  {column.map((post) => (
+                    <article
+                      className={`circle-card ${selected?.id === post.id ? "selected" : ""}`}
+                      key={post.id}
+                    >
+                      <Identity post={post} />
+                      <button
+                        className="circle-open"
+                        onClick={() => void open(post)}
+                        aria-label={`打开帖子：${post.title || post.user?.userNick}`}
+                      >
+                        <span>
+                          <CommentText
+                            value={
+                              [
+                                post.title,
+                                post.contents
+                                  ?.filter((item) => item.type === 0)
+                                  .map((item) => item.content)
+                                  .join(""),
+                              ]
+                                .filter(Boolean)
+                                .join("\n") || "图片帖子"
+                            }
+                          />
+                        </span>
                       </button>
-                    ))}
-                  </div>
-                  <div className="circle-counts">
-                    <span>
-                      <ThumbLikeRegular /> {post.support || 0}
-                    </span>
-                    <button onClick={() => void open(post)}>
-                      <CommentRegular /> {post.commentCount || 0}
-                    </button>
-                  </div>
-                </article>
+                      <PostContent
+                        post={{ ...post, contents: [], title: undefined }}
+                        preview
+                        onImage={onImage}
+                      />
+                      <div className="circle-tags">
+                        {post.topics?.map((item) => (
+                          <button key={item.id} onClick={() => setTopic(item)}>
+                            # {item.name}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="circle-counts">
+                        <span>
+                          <ThumbLikeRegular /> {post.support || 0}
+                        </span>
+                        <button onClick={() => void open(post)}>
+                          <CommentRegular /> {post.commentCount || 0}
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
               ))}
+            </div>
             {!loading && !posts.length && !error && (
               <p className="empty-inline">暂时没有可显示的帖子。</p>
             )}
