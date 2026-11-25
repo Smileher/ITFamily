@@ -502,7 +502,7 @@
 .circle-sort { display: flex; gap: 3px; width: fit-content; padding: 4px; border-radius: 999px; background: var(--hover); margin-bottom: 14px; }
 .circle-sort button { border: 0; border-radius: 999px; padding: 7px 13px; color: var(--muted); background: transparent; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
 .circle-sort button[aria-pressed="true"] { color: var(--accent); background: var(--paper); }
-.circle-card { margin-bottom: 0; padding: 18px; border: 1px solid var(--border); border-radius: 15px; background: var(--paper); }
+.circle-card { padding: 18px; border: 1px solid var(--border); border-radius: 15px; background: var(--paper); }
 .app .circle-card.selected {
   background: color-mix(in srgb, var(--accent-soft) 65%, var(--paper));
   box-shadow: inset 2px 0 var(--accent);
@@ -987,11 +987,9 @@
   .app .account-shortcuts .fui-Button__icon, .app .account-shortcuts .fui-Button__icon svg { width: 20px; height: 20px; }
   .app .account-content { padding: 14px; }
 }
-.circle-columns { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; }
-.circle-column { min-width: 0; }
-.circle-columns .circle-card { border-radius: 0; }
-.circle-column .circle-card + .circle-card { border-top: 0; }
-.circle-column + .circle-column .circle-card:not(.selected) { border-left: 0; }
+.circle-columns { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 12px; }
+.circle-column { display: flex; flex-direction: column; min-width: 0; gap: 12px; }
+.circle-column:only-child { gap: 14px; }
 
 /* The feed uses the full window until a post is opened. */
 @media (min-width: 691px) {
