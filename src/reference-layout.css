@@ -492,8 +492,8 @@
 .circle-heading h1 { margin: 0; font-size: 23px; }
 .circle-heading > button { margin-left: auto; }
 .circle-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(300px, 42%) minmax(0, 1fr); }
-.circle-feed { min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--border); }
-.circle-feed-scroll { overflow: auto; padding: 14px 18px 32px; }
+.circle-feed { min-width: 0; min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--border); }
+.circle-feed-scroll { overflow: auto; min-height: 0; padding: 14px 18px 32px; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .circle-topics h2 { margin: 0 0 12px; font-size: 14px; }
 .circle-topics > div { display: flex; gap: 15px; overflow-x: auto; padding-bottom: 12px; }
 .circle-topics button { flex: 0 0 58px; display: flex; flex-direction: column; gap: 6px; align-items: center; background: transparent; border: 0; color: var(--ink); font: inherit; font-size: 11px; cursor: pointer; }
@@ -506,7 +506,7 @@
 .circle-card.selected { border-color: var(--accent); }
 .circle-identity { display: flex; gap: 10px; align-items: flex-start; }
 .circle-person { min-width: 0; flex: 1; }
-.circle-person > div:first-child { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 14px; }
+.circle-person > div:first-child { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 14px; overflow-wrap: anywhere; }
 .circle-floor { flex-shrink: 0; }
 .circle-open { display: block; width: 100%; text-align: left; padding: 12px 0 0; border: 0; background: transparent; color: var(--ink); font: inherit; line-height: 1.85; cursor: pointer; }
 .circle-open > span { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -516,7 +516,9 @@
 .circle-pictures .image-wrap { width: 100%; aspect-ratio: 1; border-radius: 8px; cursor: zoom-in; }
 .circle-pictures.single { grid-template-columns: minmax(0, 240px); }
 .circle-pictures.single .image-wrap { aspect-ratio: 4 / 3; }
+.circle-pictures.single img { object-fit: contain; }
 .circle-tags { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+.circle-tags:empty { display: none; }
 .circle-tags button { border: 0; border-radius: 999px; padding: 5px 10px; background: var(--hover); color: var(--muted); cursor: pointer; font: inherit; font-size: 11px; }
 .circle-counts { display: flex; align-items: center; gap: 25px; margin-top: 16px; color: var(--muted); font-size: 12px; }
 .circle-counts > span, .circle-counts > button { display: inline-flex; gap: 6px; align-items: center; }
@@ -528,6 +530,8 @@
 .circle-post-title { font-size: 21px; line-height: 1.6; }
 .circle-reading .comments-header { margin: 35px 0 6px; padding-top: 20px; border-top: 1px solid var(--border); flex-wrap: wrap; gap: 8px; }
 .circle-reading .circle-sort { margin-bottom: 0; }
+.circle-reading .comment-content { overflow-wrap: anywhere; }
+.circle-post-actions { flex-wrap: wrap; }
 .circle-reading .comments-header h2 { font-size: 19px; }
 .circle-comment { padding: 22px 0; border-bottom: 1px solid var(--border); }
 .circle-comment > .comment-content, .circle-comment > .circle-pictures { margin-left: 50px; }
@@ -635,7 +639,7 @@
 .app .circle-header { padding: 13px 22px; background: var(--paper); border-bottom: 1px solid var(--border); }
 .app .circle-card { padding: 16px 20px; background: var(--paper); border-bottom: 1px solid var(--border); }
 .app .circle-detail { background: var(--canvas); }
-.app .circle-reading { max-width: 900px; padding: 22px; background: var(--paper); margin: 12px; border-radius: 12px; border: 1px solid var(--border); }
+.app .circle-reading { width: calc(100% - 24px); max-width: 790px; padding: 22px; background: var(--paper); margin: 12px auto; border-radius: 12px; border: 1px solid var(--border); }
 .app .circle-sort { border-bottom: 1px solid var(--border); }
 /* Settings use a real category view, with no long wall of loosely spaced cards. */
 .app .settings-page { max-width: 1180px; width: 100%; padding: 18px 28px 55px; margin: 0 auto; }
@@ -768,7 +772,7 @@
   .profile-tabs > button:not(.fui-Button) { font-size: 12px; }
   .profile-tabs span { display: block; margin: 2px 0 0; }
   .app .article-toolbar { padding: 6px 12px; gap: 2px; }
-  .app .circle-reading { margin: 0; padding: 18px; border: 0; border-radius: 0; }
+  .app .circle-reading { width: 100%; margin: 0; padding: 16px 14px 90px; border: 0; border-radius: 0; }
   .profile-dialog { width: calc(100vw - 18px) !important; padding: 16px !important; }
 }
 
@@ -899,7 +903,7 @@
 .app .settings-page > .page-heading, .app .account-header, .app .account-shortcuts, .app .account-disclaimer, .app .message-note { flex: 0 0 auto; }
 .app .settings-content { padding: 0 8px 22px 0; }
 .app .account-content-heading { position: sticky; top: -18px; z-index: 2; padding: 10px 0; background: var(--paper); }
-.app .circle-detail { display: flex; flex-direction: column; overflow: hidden; }
+.app .circle-detail.is-open { display: flex; flex-direction: column; overflow: hidden; }
 .app .circle-detail-heading { flex: 0 0 auto; background: var(--canvas); }
 .app .circle-reading { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .app .user-profile { display: flex; flex-direction: column; height: 100%; min-height: 0; }
@@ -976,4 +980,40 @@
   .app .account-shortcuts > button { min-height: 48px; gap: 5px; font-size: 12px; }
   .app .account-shortcuts .fui-Button__icon, .app .account-shortcuts .fui-Button__icon svg { width: 20px; height: 20px; }
   .app .account-content { padding: 14px; }
+}
+/* Keep feed order across rows while giving the closed detail pane back to browsing. */
+@media (min-width: 691px) {
+  .circle-layout:not(:has(.circle-feed.has-selection)) { grid-template-columns: minmax(0, 1fr); }
+  .circle-feed:not(.has-selection) { border-right: 0; background: var(--canvas); }
+  .circle-detail:not(.is-open) { display: none; }
+  .circle-feed:not(.has-selection) .circle-feed-scroll {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    align-items: start;
+    gap: 12px;
+    width: 100%;
+    max-width: 1320px;
+    margin-inline: auto;
+  }
+  .circle-feed:not(.has-selection) .circle-feed-scroll > :not(.circle-card) { grid-column: 1 / -1; min-width: 0; }
+  .circle-feed:not(.has-selection) .circle-card { min-width: 0; margin-bottom: 0; }
+  .circle-feed:not(.has-selection) .circle-sort { margin-bottom: 0; }
+  .circle-feed:not(.has-selection) .circle-topics {
+    padding: 12px 14px 0;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--paper);
+  }
+}
+@media (min-width: 1100px) {
+  .circle-feed:not(.has-selection) .circle-feed-scroll { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 690px) {
+  .app .circle-detail:not(.is-open) { display: none; }
+}
+@media (max-width: 600px) {
+  .app .circle-card { padding: 14px; }
+  .app .circle-reading .circle-sort { margin-left: 0; }
+  .compose-dialog textarea { min-height: clamp(78px, 22vh, 140px); }
 }
