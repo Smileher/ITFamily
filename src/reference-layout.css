@@ -742,7 +742,6 @@
 @media (max-width: 850px) {
   .app .reader { width: 100%; margin: 0; border: 0; border-radius: 0; padding-bottom: 95px; }
   .app .detail-pane { background: var(--paper); }
-  .app .account-layout { grid-template-columns: minmax(0,1fr); }
 }
 @media (max-width: 600px) {
   .app .sidebar { height: 58px; min-height: 58px; padding: 3px 5px; border-radius: 24px; background: color-mix(in srgb,var(--paper) 88%,transparent); backdrop-filter: blur(8px); }
@@ -852,18 +851,21 @@
   .app:has(.settings-page) .global-search, .app:has(.circle-page) .global-search, .app:has(.official-page) .global-search { flex: 0 1 560px; }
   .app:has(.official-page) .top-actions, .app:has(.settings-page) .top-actions, .app:has(.circle-page) .top-actions { margin-left: auto; }
 }
-.app .message-page { width: 100%; max-width: 1120px; margin: 0 auto; padding: 22px 28px 90px; }
+.app .message-page { width: 100%; max-width: 900px; margin: 0 auto; padding: 18px clamp(14px, 3vw, 28px) 20px; }
 .app .message-page { height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.app .message-heading { display: flex; align-items: center; gap: 14px; padding-bottom: 18px; }
+.app .message-heading { display: flex; align-items: center; gap: 12px; padding-bottom: 8px; }
 .app .message-heading h1 { font-size: 24px; margin: 0; }
 .app .message-heading > button { margin-left: auto; }
 .app .message-tabs { position: sticky; top: 0; z-index: 3; display: flex; gap: 24px; background: var(--paper); border-bottom: 1px solid var(--border); margin-bottom: 6px; }
 .app .message-heading, .app .message-tabs, .app .message-detail-heading { flex: 0 0 auto; }
 .app .message-list { min-height: 0; flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding-right: 4px; }
 .app .message-detail-heading { background: var(--paper); border-bottom: 1px solid var(--border); }
-.app .message-tabs > button { padding: 14px 2px; background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--muted); font: inherit; cursor: pointer; }
+.app .message-tabs > button { padding: 10px 2px; background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--muted); font: inherit; cursor: pointer; }
 .app .message-tabs > button[aria-selected=true] { border-bottom-color: var(--accent); color: var(--accent); }
-.app .message-conversation { display: flex; gap: 14px; align-items: center; padding: 18px 0; border-bottom: 1px solid var(--border); }
+.app .message-conversation { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.app .message-summary > strong { max-width: 100%; overflow-wrap: anywhere; }
+.app .message-detail-heading > strong { min-width: 0; overflow-wrap: anywhere; }
+.app .message-detail-heading > button { flex-shrink: 0; }
 .app .message-summary { display: flex; flex-direction: column; flex: 1; gap: 6px; min-width: 0; text-align: left; font: inherit; color: var(--ink); border: 0; background: transparent; padding: 0; cursor: pointer; }
 .app .message-summary > span { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; font-size: 14px; }
 .app .message-date { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; font-size: 12px; color: var(--muted); }
@@ -880,7 +882,7 @@
 .app .message-reply .comment-meta { margin-top: 5px; }
 .app .message-reply .fui-Button { max-width: 100%; height: auto; text-align: left; }
 .app .message-image { display: block; width: min(320px,100%); height: 210px; }
-.app .message-note { margin-top: 24px; }
+.app .message-note { margin: 12px 0 0; }
 .app .circle-post-actions { display: flex; gap: 12px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); margin: 22px 0 12px; padding: 8px 0; }
 .app .circle-heading > button + button { margin-left: 0; }
 .app .circle-post-actions [aria-pressed=true], .app .circle-counts [aria-pressed=true] { color: var(--accent); }
@@ -890,11 +892,11 @@
 .app .tail-setting-row strong svg { width: 18px; height: 18px; color: var(--accent); }
 .app .tail-preview-chip { flex: 0 0 auto; padding: 7px 10px; border-radius: 999px; color: var(--accent); background: var(--accent-soft); font-size: 12px; }
 .app .detail-pane:has(.message-page), .app .detail-pane:has(.settings-page), .app .detail-pane:has(.account-page), .app .detail-pane:has(.embedded-page) { overflow: hidden; }
-.embedded-page { height: 100%; min-height: 0; display: flex; flex-direction: column; padding: 16px 20px 0; }
+.app .embedded-page { width: 100%; max-width: 1440px; height: 100%; min-height: 0; display: flex; flex-direction: column; padding: 12px 20px; }
 .embedded-heading { display: flex; align-items: center; gap: 14px; flex: 0 0 auto; min-height: 48px; margin-bottom: 12px; }
 .embedded-heading h1 { flex: 1; font-size: 20px; margin: 0; }
 .official-webview-slot { flex: 1; min-height: 0; background: var(--paper); }
-@media(max-width:600px) { .embedded-page { padding: 10px 12px 90px; } .embedded-heading { gap: 6px; } .embedded-heading h1 { font-size: 17px; } }
+@media(max-width:600px) { .app .embedded-page { padding: 8px 12px 84px; } .embedded-heading { gap: 6px; min-height: 38px; margin-bottom: 8px; } .embedded-heading h1 { font-size: 17px; } }
 .app .settings-page, .app .account-page { height: 100%; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
 .app .settings-layout, .app .account-layout { min-height: 0; flex: 1 1 auto; }
 .app .settings-content, .app .account-content { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
@@ -937,14 +939,15 @@
   .app .account-layout .user-profile { min-height: 420px; }
   .app .circle-detail:not(.is-open) { display: none; }
   .app .circle-detail.is-open { display: flex; }
-  .app .message-page { padding: 18px 16px 95px; }
-  .app .message-tabs { gap: 22px; font-size: 14px; }
+  .app .message-page { padding: 10px 14px 82px; }
+  .app .message-tabs { gap: 15px; font-size: 13px; }
+  .app .message-page > .empty-state { min-height: 0; padding: 20px 4px; }
   .app .message-reply { gap: 12px; }
   .app .circle-heading { gap: 8px; }
   .app .circle-heading h1 { flex: 1; min-width: 0; }
   .app .circle-heading > .muted { display: none; }
 }
-.app .account-page { padding: 18px 24px 18px; max-width: none; }
+.app .account-page { padding: 18px clamp(14px, 2vw, 26px); max-width: 1180px; }
 .app .account-page.own-profile .account-header { padding-bottom: 12px; }
 .app .account-page.own-profile .account-header h1 { font-size: 21px; }
 .app .account-content:has(>.user-profile) { overflow: hidden; padding: 0; border: 0; border-radius: 0; background: transparent; }
@@ -955,11 +958,11 @@
 .app .account-page .account-disclaimer { display: none; }
 .app .account-header { gap: 16px; padding: 0 0 20px; }
 .app .account-header > div { flex: 1; min-width: 0; }
-.app .account-header h1 { font-size: 22px; }
+.app .account-header h1 { font-size: 22px; overflow-wrap: anywhere; }
 .app .account-header p { margin: 4px 0 0; }
 .app .account-header > button:not(.user-avatar) { min-width: 84px; border: 1px solid var(--border); background: var(--paper); border-radius: 7px; }
 .app .account-shortcuts.mobile-account-links { position: sticky; top: 0; z-index: 3; padding: 5px 0; margin: 0 0 20px; border: 0; border-bottom: 1px solid var(--border); background: var(--canvas); border-radius: 0; gap: 6px; }
-.app .account-shortcuts > button { flex-direction: row; min-height: 46px; gap: 9px; font-weight: 500; font-size: 14px; border-radius: 7px; }
+.app .account-shortcuts > button { flex-direction: row; min-height: 42px; gap: 8px; font-weight: 500; font-size: 14px; border-radius: 7px; white-space: nowrap; }
 .app .account-shortcuts .fui-Button__icon, .app .account-shortcuts .fui-Button__icon svg { width: 23px; height: 23px; }
 .app .account-shortcuts > button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent); }
 .app .nav-unread-dot, .app .shortcut-unread-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #ed3b4e; box-shadow: 0 0 0 2px var(--paper); }
@@ -1016,4 +1019,34 @@
   .app .circle-card { padding: 14px; }
   .app .circle-reading .circle-sort { margin-left: 0; }
   .compose-dialog textarea { min-height: clamp(78px, 22vh, 140px); }
+}
+@media (min-width: 601px) and (max-width: 850px) {
+  .app .account-layout { grid-template-columns: 152px minmax(0, 1fr); }
+  .app .account-menu > button { gap: 8px; }
+}
+@media (max-width: 600px) {
+  .app .settings-page, .app .account-page { padding: 10px 12px 82px; }
+  .app .settings-page .page-heading { padding-bottom: 5px; margin-bottom: 8px; }
+  .app .settings-page .page-heading h1, .app .account-header h1 { font-size: 19px; }
+  .app .settings-sections { padding-bottom: 6px; }
+  .app .settings-sections button { min-height: 40px; padding: 4px 2px; gap: 2px; }
+  .app .settings-sections svg { width: 18px; height: 18px; }
+  .app .tail-preview-chip { max-width: 46%; overflow-wrap: anywhere; }
+  .app .account-header, .app .account-page.own-profile .account-header { gap: 9px; padding-bottom: 8px; }
+  .app .account-header .user-avatar { min-width: 40px; max-width: 40px; max-height: 40px; }
+  .app .account-header > button:not(.user-avatar) { min-width: 0; flex-shrink: 0; white-space: nowrap; }
+  .app .account-shortcuts.mobile-account-links { margin-bottom: 8px; }
+  .app .account-shortcuts > button { min-height: 38px; padding: 0 3px; gap: 4px; }
+  .app .account-shortcuts .fui-Button__icon,
+  .app .account-shortcuts .fui-Button__icon svg { width: 16px; height: 16px; }
+  .app .account-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .app .account-menu > button { min-width: 0; min-height: 36px; padding: 4px 6px; gap: 5px; white-space: nowrap; }
+  .app .account-menu .fui-Button__icon,
+  .app .account-menu .fui-Button__icon svg { width: 17px; height: 17px; }
+  .app .account-page:has(.account-content-heading) .account-menu { display: none; }
+  .app .account-layout { gap: 8px; scrollbar-gutter: stable; }
+  .app .account-layout .user-profile { min-height: 300px; }
+  .app .account-content-heading { top: -14px; }
+  .login-methods { gap: 6px; margin: 12px 0; }
+  .login-methods button { min-width: 0; font-size: 13px; padding-inline: 5px; }
 }
