@@ -52,6 +52,14 @@ function cached<T>(data: T): Cached<T> {
   return { data, savedAt: Date.now() / 1000, stale: false };
 }
 export const backend = {
+  async embeddedOfficial(action: "open" | "resize" | "close" | "reload", kind: string, bounds?: { x: number; y: number; width: number; height: number }): Promise<void> {
+    if (!native) throw new Error("请在桌面客户端查看内置官方页面");
+    return invoke("embedded_official", { action, kind, bounds: bounds ?? null });
+  },
+  async share(id: number, title: string): Promise<void> {
+    if (!native) throw new Error("请在 Windows 客户端使用系统分享");
+    return invoke("share_article", { id, title });
+  },
   async badges(): Promise<{ comments: number; posts: number; messages: number }> {
     return native ? invoke("badge_counts") : { comments: 0, posts: 0, messages: 0 };
   },
@@ -111,7 +119,7 @@ export const backend = {
           settings: { ...defaultSettings, ...(localPreview().settings as Partial<Settings>) },
           profile: { id: 0, nick: "" },
           channel: "preview",
-          version: "0.1.6",
+          version: "0.1.7",
           warnings: [],
         };
   },

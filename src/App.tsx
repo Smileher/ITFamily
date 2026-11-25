@@ -42,6 +42,7 @@ import {
   CommentRegular,
   ZoomInRegular,
   ArrowDownloadRegular,
+  ShareRegular,
 } from "@fluentui/react-icons";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
@@ -97,7 +98,7 @@ export default function App() {
   const [profile, setProfile] = useState<Profile>({ id: 0, nick: "" });
   const [channel, setChannel] = useState("news");
   const [buildChannel, setBuildChannel] = useState("standalone");
-  const [version, setVersion] = useState("0.1.6");
+  const [version, setVersion] = useState("0.1.7");
   const [view, setView] = useState<View>("news");
   const [accountTab, setAccountTab] = useState<AccountTab>("home");
   const [userTarget, setUserTarget] = useState<{ id: number; name: string } | null>(null);
@@ -399,6 +400,7 @@ export default function App() {
       setError(errorText(e));
       return;
     }
+    setCommentComposeRequest({ id: 0, sequence: 0 });
     if (selectedRef.current === id && article) {
       articleGeneration.current += 1;
       setSelected(null);
@@ -1024,6 +1026,7 @@ export default function App() {
                 <Tooltip content="在官方页面查看" relationship="label">
                   <Button appearance="subtle" icon={<ArrowUpRightRegular />} onClick={() => void backend.official("article", article.data.item.id).catch((e) => setError(errorText(e)))} />
                 </Tooltip>
+                <Tooltip content="Windows 分享" relationship="label"><Button appearance="subtle" icon={<ShareRegular />} onClick={() => void backend.share(article.data.item.id, article.data.item.title).catch((e) => setError(errorText(e)))} /></Tooltip>
                 <span className="toolbar-spacer" />
                 <Tooltip content={inComments ? "写评论" : "查看评论"} relationship="label">
                   <Button className="toolbar-comment" appearance="subtle" icon={<CommentRegular />} aria-label={inComments ? "写评论" : "查看评论"}

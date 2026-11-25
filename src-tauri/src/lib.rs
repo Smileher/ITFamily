@@ -3,6 +3,7 @@ mod account;
 mod auth;
 mod community;
 mod desktop;
+mod embedded;
 mod error;
 mod models;
 mod store;
@@ -13,7 +14,7 @@ use error::{AppError, Result};
 use models::{Article, Bootstrap, Cached, LocalStats, NewsItem, Profile, Settings};
 use serde_json::Value;
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use url::Url;
@@ -45,7 +46,9 @@ async fn deliver_notice(app: AppHandle, title: String, body: String, image: Opti
     app.run_on_main_thread(move || { let _ = sender.send(desktop::show_notice(&handle, &title, &body, image.as_deref(), &target)); }).map_err(AppError::storage)?;
     receiver.await.map_err(AppError::storage)?
 }
-fn local(window: &WebviewWindow) -> Result<()> {
+fn local(window: &tauri::Webview) -> Result<()> {
+    // WebviewWindow injection rejects the main view once it hosts a child.
+    // Keep IPC arguments unchanged and authorize the caller by webview label.
     if window.label() == "main" {
         Ok(())
     } else {
@@ -53,7 +56,18 @@ fn local(window: &WebviewWindow) -> Result<()> {
     }
 }
 
-fn restrict_webview(window: &WebviewWindow) -> tauri::Result<()> {
+#[tauri::command]
+async fn share_article(window: tauri::Webview, id: u64, title: String) -> Result<()> {
+    local(&window)?;
+    api::validate_id(id)?;
+    if title.trim().is_empty() || title.chars().count() > 500 { return Err(AppError::new("validation", "分享标题无效")); }
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    let current = window.window();
+    window.run_on_main_thread(move || { let _ = sender.send(desktop::share_article(&current, title, canonical_url(id))); }).map_err(AppError::storage)?;
+    receiver.await.map_err(AppError::storage)?
+}
+
+fn restrict_webview(window: &tauri::Webview) -> tauri::Result<()> {
     #[cfg(windows)]
     window.with_webview(|webview| unsafe {
         let configure = || -> std::result::Result<(), _> {
@@ -88,7 +102,7 @@ fn restrict_webview(window: &WebviewWindow) -> tauri::Result<()> {
 }
 
 #[tauri::command]
-fn bootstrap(window: WebviewWindow, state: State<'_, AppState>) -> Result<Bootstrap> {
+fn bootstrap(window: tauri::Webview, state: State<'_, AppState>) -> Result<Bootstrap> {
     local(&window)?;
     let mut warnings = state.warnings.clone();
     let settings = state.api.store.settings().unwrap_or_else(|e| {
@@ -110,7 +124,7 @@ fn bootstrap(window: WebviewWindow, state: State<'_, AppState>) -> Result<Bootst
 }
 #[tauri::command]
 async fn get_news(
-    window: WebviewWindow,
+    window: tauri::Webview,
     state: State<'_, AppState>,
     channel: String,
     cursor: Option<String>,
@@ -121,7 +135,7 @@ async fn get_news(
 }
 #[tauri::command]
 async fn get_deals(
-    window: WebviewWindow,
+    window: tauri::Webview,
     state: State<'_, AppState>,
     refresh: bool,
 ) -> Result<Cached<Vec<NewsItem>>> {
@@ -129,32 +143,32 @@ async fn get_deals(
     state.api.deals(refresh).await
 }
 #[tauri::command]
-async fn message_data(window: WebviewWindow, state: State<'_, AppState>, kind: String, id: i32, page: u32, cursor: u64, stamp: String) -> Result<Value> {
+async fn message_data(window: tauri::Webview, state: State<'_, AppState>, kind: String, id: i32, page: u32, cursor: u64, stamp: String) -> Result<Value> {
     local(&window)?;
     state.api.message_data(&kind, id, page, cursor, &stamp).await
 }
 #[tauri::command]
-async fn circle_action(window: WebviewWindow, state: State<'_, AppState>, kind: String, id: u64, reply: u64, topic: u64, body: String, enabled: bool) -> Result<Value> {
+async fn circle_action(window: tauri::Webview, state: State<'_, AppState>, kind: String, id: u64, reply: u64, topic: u64, body: String, enabled: bool) -> Result<Value> {
     local(&window)?;
     state.api.circle_action(&kind, id, reply, topic, &body, enabled).await
 }
 #[tauri::command]
-async fn device_tail(window: WebviewWindow, state: State<'_, AppState>, mode: String) -> Result<Value> {
+async fn device_tail(window: tauri::Webview, state: State<'_, AppState>, mode: String) -> Result<Value> {
     local(&window)?;
     state.api.device_tail(&mode).await
 }
 #[tauri::command]
-async fn badge_counts(window: WebviewWindow, state: State<'_, AppState>) -> Result<Value> {
+async fn badge_counts(window: tauri::Webview, state: State<'_, AppState>) -> Result<Value> {
     local(&window)?;
     state.api.badge_counts().await
 }
 #[tauri::command]
-async fn message_read(window: WebviewWindow, state: State<'_, AppState>, kind: String, id: i32) -> Result<()> {
+async fn message_read(window: tauri::Webview, state: State<'_, AppState>, kind: String, id: i32) -> Result<()> {
     local(&window)?;
     state.api.message_read(&kind, id).await
 }
 #[tauri::command]
-async fn notice_sync(window: WebviewWindow, app: AppHandle, state: State<'_, AppState>, date: String) -> Result<Value> {
+async fn notice_sync(window: tauri::Webview, app: AppHandle, state: State<'_, AppState>, date: String) -> Result<Value> {
     local(&window)?;
     let mut notices = state.notices.lock().await;
     let settings = state.api.store.settings()?;
@@ -211,29 +225,29 @@ async fn notice_sync(window: WebviewWindow, app: AppHandle, state: State<'_, App
     Ok(serde_json::json!({"badges":badges,"notificationError":error}))
 }
 #[tauri::command]
-async fn test_notification(window: WebviewWindow, app: AppHandle, state: State<'_, AppState>) -> Result<()> {
+async fn test_notification(window: tauri::Webview, app: AppHandle, state: State<'_, AppState>) -> Result<()> {
     local(&window)?;
     let icon = state.api.store.root.join("cache/images/notification-preview.png");
     std::fs::write(&icon, include_bytes!("../icons/128x128.png")).map_err(AppError::storage)?;
     deliver_notice(app, "IT之家第三方客户端 · 通知测试".into(), "图文通知已接通，点击可打开消息中心。".into(), Url::from_file_path(icon).ok().map(|u|u.to_string()), "messages:conversations".into()).await
 }
 #[tauri::command]
-async fn user_data(window: WebviewWindow, state: State<'_, AppState>, kind: String, id: u64, page: u32, cursor: u64) -> Result<Value> {
+async fn user_data(window: tauri::Webview, state: State<'_, AppState>, kind: String, id: u64, page: u32, cursor: u64) -> Result<Value> {
     local(&window)?;
     state.api.user_data(&kind, id, page, cursor).await
 }
 #[tauri::command]
-async fn account_data(window: WebviewWindow, state: State<'_, AppState>, kind: String, page: u32, cursor: u64) -> Result<Value> {
+async fn account_data(window: tauri::Webview, state: State<'_, AppState>, kind: String, page: u32, cursor: u64) -> Result<Value> {
     local(&window)?;
     state.api.account_data(&kind, page, cursor).await
 }
 #[tauri::command]
-async fn account_action(window: WebviewWindow, state: State<'_, AppState>, kind: String, id: u64) -> Result<()> {
+async fn account_action(window: tauri::Webview, state: State<'_, AppState>, kind: String, id: u64) -> Result<()> {
     local(&window)?;
     state.api.account_action(&kind, id).await
 }
 #[tauri::command]
-async fn validate_session(window: WebviewWindow, state: State<'_, AppState>) -> Result<Profile> {
+async fn validate_session(window: tauri::Webview, state: State<'_, AppState>) -> Result<Profile> {
     local(&window)?;
     let generation = state.api.auth.generation.load(std::sync::atomic::Ordering::SeqCst);
     let session = state.api.auth.session()?;
@@ -246,7 +260,7 @@ async fn validate_session(window: WebviewWindow, state: State<'_, AppState>) -> 
 }
 #[tauri::command]
 async fn get_circle(
-    window: WebviewWindow,
+    window: tauri::Webview,
     state: State<'_, AppState>,
     kind: String,
     id: u64,
@@ -260,7 +274,7 @@ async fn get_circle(
 }
 #[tauri::command]
 async fn get_article(
-    window: WebviewWindow,
+    window: tauri::Webview,
     state: State<'_, AppState>,
     id: u64,
     refresh: bool,
@@ -275,7 +289,7 @@ async fn get_article(
 }
 #[tauri::command]
 async fn get_comments(
-    window: WebviewWindow,
+    window: tauri::Webview,
     state: State<'_, AppState>,
     id: u64,
     cursor: u64,
@@ -286,7 +300,7 @@ async fn get_comments(
 }
 #[tauri::command]
 async fn get_children(
-    window: WebviewWindow,
+    window: tauri::Webview,
     state: State<'_, AppState>,
     id: u64,
     comment: u64,
@@ -296,7 +310,7 @@ async fn get_children(
 }
 #[tauri::command]
 async fn submit_comment(
-    window: WebviewWindow,
+    window: tauri::Webview,
     state: State<'_, AppState>,
     id: u64,
     reply: u64,
@@ -307,7 +321,7 @@ async fn submit_comment(
 }
 #[tauri::command]
 async fn vote_comment(
-    window: WebviewWindow,
+    window: tauri::Webview,
     state: State<'_, AppState>,
     id: u64,
     cancel: bool,
@@ -318,7 +332,7 @@ async fn vote_comment(
 }
 #[tauri::command]
 async fn search_news(
-    window: WebviewWindow,
+    window: tauri::Webview,
     state: State<'_, AppState>,
     keyword: String,
 ) -> Result<Vec<NewsItem>> {
@@ -327,7 +341,7 @@ async fn search_news(
 }
 #[tauri::command]
 fn local_items(
-    window: WebviewWindow,
+    window: tauri::Webview,
     state: State<'_, AppState>,
     kind: String,
 ) -> Result<Vec<Value>> {
@@ -339,7 +353,7 @@ fn local_items(
 }
 #[tauri::command]
 fn toggle_favorite(
-    window: WebviewWindow,
+    window: tauri::Webview,
     state: State<'_, AppState>,
     item: NewsItem,
     enabled: bool,
@@ -359,18 +373,18 @@ fn toggle_favorite(
     }
 }
 #[tauri::command]
-fn get_drafts(window: WebviewWindow, state: State<'_, AppState>) -> Result<Vec<Value>> {
+fn get_drafts(window: tauri::Webview, state: State<'_, AppState>) -> Result<Vec<Value>> {
     local(&window)?;
     state.api.store.drafts(&state.api.auth.scope()?)
 }
 #[tauri::command]
-fn get_circle_draft(window: WebviewWindow, state: State<'_, AppState>, id: u64, reply: u64, topic: u64) -> Result<String> {
+fn get_circle_draft(window: tauri::Webview, state: State<'_, AppState>, id: u64, reply: u64, topic: u64) -> Result<String> {
     local(&window)?;
     state.api.store.item(&state.api.auth.scope()?, "circle-draft", &format!("{id}:{reply}:{topic}"))?
         .map(|v| serde_json::from_str(&v).map_err(AppError::storage)).unwrap_or(Ok(String::new()))
 }
 #[tauri::command]
-fn save_circle_draft(window: WebviewWindow, state: State<'_, AppState>, id: u64, reply: u64, topic: u64, body: String, account: u64) -> Result<()> {
+fn save_circle_draft(window: tauri::Webview, state: State<'_, AppState>, id: u64, reply: u64, topic: u64, body: String, account: u64) -> Result<()> {
     local(&window)?;
     if state.api.auth.profile()?.id != account {
         return Err(AppError::new("session_changed", "账号已变化，草稿未写入其他账号"));
@@ -383,7 +397,7 @@ fn save_circle_draft(window: WebviewWindow, state: State<'_, AppState>, id: u64,
 }
 #[tauri::command]
 fn get_draft(
-    window: WebviewWindow,
+    window: tauri::Webview,
     state: State<'_, AppState>,
     id: u64,
     reply: u64,
@@ -400,7 +414,7 @@ fn get_draft(
 }
 #[tauri::command]
 fn save_draft(
-    window: WebviewWindow,
+    window: tauri::Webview,
     state: State<'_, AppState>,
     id: u64,
     reply: u64,
@@ -427,7 +441,7 @@ fn save_draft(
 }
 #[tauri::command]
 async fn save_settings(
-    window: WebviewWindow,
+    window: tauri::Webview,
     state: State<'_, AppState>,
     settings: Settings,
 ) -> Result<Settings> {
@@ -464,7 +478,7 @@ async fn save_settings(
     Ok(settings)
 }
 #[tauri::command]
-fn reset_settings(window: WebviewWindow, state: State<'_, AppState>) -> Result<Settings> {
+fn reset_settings(window: tauri::Webview, state: State<'_, AppState>) -> Result<Settings> {
     local(&window)?;
     let value = state.api.store.reset_settings()?;
     state
@@ -474,12 +488,12 @@ fn reset_settings(window: WebviewWindow, state: State<'_, AppState>) -> Result<S
     Ok(value)
 }
 #[tauri::command]
-fn get_stats(window: WebviewWindow, state: State<'_, AppState>) -> Result<LocalStats> {
+fn get_stats(window: tauri::Webview, state: State<'_, AppState>) -> Result<LocalStats> {
     local(&window)?;
     state.api.store.stats()
 }
 #[tauri::command]
-async fn clear_data(window: WebviewWindow, state: State<'_, AppState>, kind: String) -> Result<()> {
+async fn clear_data(window: tauri::Webview, state: State<'_, AppState>, kind: String) -> Result<()> {
     local(&window)?;
     let store = state.api.store.clone();
     let scope = state.api.auth.scope()?;
@@ -494,7 +508,7 @@ async fn clear_data(window: WebviewWindow, state: State<'_, AppState>, kind: Str
 }
 #[tauri::command]
 async fn cache_image(
-    window: WebviewWindow,
+    window: tauri::Webview,
     state: State<'_, AppState>,
     url: String,
 ) -> Result<String> {
@@ -503,7 +517,7 @@ async fn cache_image(
 }
 #[tauri::command]
 async fn save_image(
-    window: WebviewWindow,
+    window: tauri::Webview,
     app: AppHandle,
     state: State<'_, AppState>,
     url: String,
@@ -524,7 +538,7 @@ async fn save_image(
     Ok(true)
 }
 #[tauri::command]
-fn open_external(window: WebviewWindow, app: AppHandle, url: String) -> Result<()> {
+fn open_external(window: tauri::Webview, app: AppHandle, url: String) -> Result<()> {
     local(&window)?;
     let parsed = Url::parse(&url).map_err(AppError::storage)?;
     if !["https", "http"].contains(&parsed.scheme())
@@ -540,7 +554,7 @@ fn open_external(window: WebviewWindow, app: AppHandle, url: String) -> Result<(
 
 #[tauri::command]
 async fn open_official(
-    window: WebviewWindow,
+    window: tauri::Webview,
     app: AppHandle,
     state: State<'_, AppState>,
     kind: String,
@@ -596,8 +610,8 @@ async fn open_official(
         existing.set_focus().map_err(AppError::storage)?;
         return Ok(());
     }
-    let size=window.inner_size().map_err(AppError::storage)?;
-    let scale=window.scale_factor().map_err(AppError::storage)?;
+    let size=window.window().inner_size().map_err(AppError::storage)?;
+    let scale=window.window().scale_factor().map_err(AppError::storage)?;
     let remote = WebviewWindowBuilder::new(&app, "official", WebviewUrl::External(url))
         .title("IT之家官方页面 · 由第三方客户端打开")
         .inner_size(if kind.starts_with("login-") { 460.0 } else { (size.width as f64/scale).clamp(360.0,1050.0) }, if kind.starts_with("login-") { 600.0 } else { (size.height as f64/scale).clamp(500.0,780.0) })
@@ -619,7 +633,7 @@ async fn open_official(
         })
         .build()
         .map_err(AppError::storage)?;
-    restrict_webview(&remote).map_err(AppError::storage)?;
+    restrict_webview(remote.as_ref()).map_err(AppError::storage)?;
     for cookie in state.api.auth.session()?.cookies {
         let value = tauri::webview::Cookie::build((cookie.name, cookie.value))
             .domain(cookie.domain)
@@ -632,7 +646,7 @@ async fn open_official(
 }
 #[tauri::command]
 async fn sync_login(
-    window: WebviewWindow,
+    window: tauri::Webview,
     app: AppHandle,
     state: State<'_, AppState>,
     remember: bool,
@@ -690,8 +704,9 @@ async fn sync_login(
     Ok(profile)
 }
 #[tauri::command]
-async fn logout(window: WebviewWindow, app: AppHandle, state: State<'_, AppState>) -> Result<()> {
+async fn logout(window: tauri::Webview, app: AppHandle, state: State<'_, AppState>) -> Result<()> {
     local(&window)?;
+    embedded::close(&app)?;
     let _write = state.api.writes.lock().await;
     state
         .api
@@ -706,7 +721,7 @@ async fn logout(window: WebviewWindow, app: AppHandle, state: State<'_, AppState
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(main) = app.get_webview_window("main") {
+            if let Some(main) = app.get_window("main") {
                 let _ = main.show();
                 let _ = main.set_focus();
             }
@@ -714,7 +729,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            if let Some(main) = app.get_webview_window("main") {
+            if let Some(main) = app.get_webview("main") {
                 restrict_webview(&main)?;
             }
             let store = Arc::new(
@@ -730,6 +745,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            embedded::embedded_official,
+            share_article,
             message_data,
             circle_action,
             device_tail,

@@ -55,6 +55,7 @@ export default function CachedImage({
   const ref = useRef<HTMLSpanElement>(null);
   const [ready, setReady] = useState("");
   const [failed, setFailed] = useState(false);
+  const retryOriginal = useRef<() => void>(() => {});
   useEffect(() => {
     setReady("");
     setFailed(false);
@@ -62,20 +63,34 @@ export default function CachedImage({
     let visible = false;
     let request = 0;
     let displayed = "";
+    let usedOriginal = false;
     if (!/^https:\/\//i.test(src)) return;
+    const show = (url: string, token: number) => {
+      void loadDisplayImage(url).then((value) => {
+        if (live && visible && token === request) {
+          releaseDisplayImage(displayed);
+          displayed = value;
+          setFailed(false);
+          setReady(value);
+        } else releaseDisplayImage(value);
+      });
+    };
+    retryOriginal.current = () => {
+      if (!live || !visible) return;
+      if (usedOriginal) { setFailed(true); return; }
+      usedOriginal = true;
+      show(src, ++request);
+    };
     const observer = new IntersectionObserver(
       (entries) => {
         visible = entries.some((e) => e.isIntersecting);
         const token = ++request;
         if (visible) {
+          usedOriginal = false;
+          setFailed(false);
           const preview = imagePreview(src, className.includes("news-thumb") ? 320 : 720);
-          void loadDisplayImage(preview).then((value) => {
-            if (live && visible && token === request) {
-              releaseDisplayImage(displayed);
-              displayed = value;
-              setReady(value);
-            } else releaseDisplayImage(value);
-          });
+          usedOriginal = preview === src;
+          show(preview, token);
         } else {
           // Keep the sized wrapper, release decoded pixels outside the reading area.
           setReady("");
@@ -100,7 +115,7 @@ export default function CachedImage({
           alt={alt}
           loading="lazy"
           decoding="async"
-          onError={() => setFailed(true)}
+          onError={() => retryOriginal.current()}
           onClick={() => onClick?.(ready)}
         />
       ) : (

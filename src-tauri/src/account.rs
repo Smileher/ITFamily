@@ -273,6 +273,7 @@ impl Api {
                     .append_pair("rawappver", "9.32")
                     .append_pair("platform", "ithome_android");
             } else if ["posts", "starred-posts", "following"].contains(&kind) {
+                if kind == "following" { query.append_pair("userId", &self.auth.profile()?.id.to_string()); }
                 query
                     .append_pair("userhash", &format!("Bearer {token}"))
                     .append_pair("appver", "937")

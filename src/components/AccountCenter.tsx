@@ -26,6 +26,8 @@ import CachedImage from "./CachedImage";
 import { CommentText, DeviceSource } from "./Comments";
 import UserAvatar from "./UserAvatar";
 import UserProfile from "./UserProfile";
+import OfficialPage from "./OfficialPage";
+import type { OfficialPageKind } from "./OfficialPage";
 
 const names: Record<AccountTab, string> = {
   home: "我的",
@@ -77,6 +79,7 @@ export default function AccountCenter({
   const [userId, setUserId] = useState("");
   const [filter, setFilter] = useState("");
   const [visible, setVisible] = useState(80);
+  const [officialPage, setOfficialPage] = useState<OfficialPageKind | null>(null);
   const generation = useRef(0);
   async function load(append = false) {
     const token = ++generation.current;
@@ -138,7 +141,7 @@ export default function AccountCenter({
       onLogin();
       return;
     }
-    void backend.official(kind).catch((e) => setError(errorText(e)));
+    setOfficialPage(kind as OfficialPageKind);
   }
   async function remove(row: AccountRow) {
     await backend.accountAction(
@@ -162,17 +165,18 @@ export default function AccountCenter({
       onBlacklistChanged();
     });
   }
+  if (officialPage) return <OfficialPage kind={officialPage} onBack={() => setOfficialPage(null)} />;
   return (
-    <section className="account-page official-page">
+    <section className={`account-page official-page${tab === "home" && profile.id ? " own-profile" : ""}`}>
       <div className="account-header">
-        <UserAvatar id={profile.id} name={profile.nick || "家友"} size={56} />
+        {!(tab === "home" && profile.id) && <UserAvatar id={profile.id} name={profile.nick || "家友"} size={56} />}
         <div>
-          <h1>{profile.nick || "登录，发现更多精彩"}</h1>
-          <p className="muted">
+          <h1>{tab === "home" && profile.id ? "我的" : profile.nick || "登录，发现更多精彩"}</h1>
+          {!(tab === "home" && profile.id) && <p className="muted">
             {profile.id
               ? "IT之家官方账号已连接"
               : "同步官方收藏、评论和圈子内容"}
-          </p>
+          </p>}
         </div>
         <Button appearance="subtle" onClick={onLogin}>{profile.id ? "重新授权" : "登录 / 注册"}</Button>
       </div>

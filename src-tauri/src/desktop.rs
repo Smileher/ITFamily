@@ -71,7 +71,7 @@ pub fn show_notice(app: &tauri::AppHandle, title: &str, body: &str, image: Optio
     let handle = app.clone();
     let target = target.to_owned();
     toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(move |_, _| {
-        if let Some(main) = handle.get_webview_window("main") { let _ = main.show(); let _ = main.set_focus(); }
+        if let Some(main) = handle.get_window("main") { let _ = main.show(); let _ = main.set_focus(); }
         let _ = handle.emit("notification-open", &target);
         Ok(())
     })).map_err(AppError::storage)?;
@@ -83,6 +83,33 @@ pub fn show_notice(app: &tauri::AppHandle, title: &str, body: &str, image: Optio
 #[cfg(not(windows))]
 pub fn show_notice(_: &tauri::AppHandle, _: &str, _: &str, _: Option<&str>, _: &str) -> Result<()> {
     Err(AppError::new("notification", "此构建暂不支持系统通知"))
+}
+
+#[cfg(windows)]
+pub fn share_article(window: &tauri::Window, title: String, url: String) -> Result<()> {
+    use windows::{ApplicationModel::DataTransfer::{DataRequestedEventArgs, DataTransferManager}, Foundation::{TypedEventHandler, Uri}, Win32::UI::Shell::IDataTransferManagerInterop, core::HSTRING};
+    thread_local! { static SHARE: std::cell::RefCell<Option<(DataTransferManager, i64)>> = const { std::cell::RefCell::new(None) }; }
+    let result = (|| -> windows::core::Result<()> {
+        let interop = windows::core::factory::<DataTransferManager, IDataTransferManagerInterop>()?;
+        let hwnd = window.hwnd().map_err(|_| windows::core::Error::from_hresult(windows::core::HRESULT(0x80004005u32 as i32)))?;
+        let manager: DataTransferManager = unsafe { interop.GetForWindow(hwnd)? };
+        SHARE.with(|state| { if let Some((previous, token)) = state.borrow_mut().take() { let _ = previous.RemoveDataRequested(token); } });
+        let token = manager.DataRequested(&TypedEventHandler::<DataTransferManager, DataRequestedEventArgs>::new(move |_, args| {
+            if let Some(args) = args.as_ref() {
+                let data = args.Request()?.Data()?;
+                data.Properties()?.SetTitle(&HSTRING::from(&title))?;
+                data.SetWebLink(&Uri::CreateUri(&HSTRING::from(&url))?)?;
+            }
+            Ok(())
+        }))?;
+        SHARE.with(|state| *state.borrow_mut() = Some((manager, token)));
+        unsafe { interop.ShowShareUIForWindow(hwnd) }
+    })();
+    result.map_err(|error| AppError::new("share", format!("无法打开 Windows 分享：{error}")))
+}
+#[cfg(not(windows))]
+pub fn share_article(_: &tauri::Window, _: String, _: String) -> Result<()> {
+    Err(AppError::new("share", "此平台暂不支持系统分享"))
 }
 
 #[cfg(test)]

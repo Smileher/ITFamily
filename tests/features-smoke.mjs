@@ -122,6 +122,7 @@ try {
           return value;
         },
         async invoke(command, args = {}) {
+          if (command === "embedded_official" || command === "share_article") { state.calls.push({ command, ...args }); return; }
           if (command === "notice_sync") return { badges: { ...state.badges }, notificationError: "" };
           if (command === "badge_counts") return { ...state.badges };
           if (command === "message_read") {
@@ -170,7 +171,7 @@ try {
           if (command === "get_comments")
             return {
               newsId: 1000,
-              hotCount: 53,
+              hotCount: 10,
               userId: 1,
               canComment: true,
               ruleHint: "测试",
@@ -273,11 +274,24 @@ try {
   assert.equal(await fixture.getByRole("textbox", { name: "评论草稿" }).count(), 0);
   await fixture.waitForFunction(() => document.querySelector(".comments")?.getBoundingClientRect().top < 180);
   await fixture.waitForFunction(() => document.querySelector(".toolbar-comment")?.getAttribute("aria-label") === "写评论");
-  assert.equal(await fixture.locator(".toolbar-comment .comment-count").innerText(), "53");
+  assert.equal(await fixture.locator(".toolbar-comment .comment-count").innerText(), "2", "hotCount is a limit, not the comment total");
   await fixture.locator(".toolbar-comment").click();
   await fixture.getByRole("textbox", { name: "评论草稿" }).waitFor();
   await fixture.getByRole("textbox", { name: "评论草稿" }).fill("新闻评论草稿恢复测试");
   await fixture.getByRole("button", { name: "取消评论", exact: true }).click();
+  const support = fixture.getByRole("button", { name: "支持评论 1", exact: true }).first();
+  await support.click();
+  await fixture.waitForFunction(() => document.querySelector('[aria-label="支持评论 1"]')?.getAttribute("aria-pressed") === "true");
+  assert.ok((await support.innerText()).includes("取消"));
+  assert.equal(await support.locator(".vote-feedback").innerText(), "🌸");
+  const color = await support.evaluate((button) => getComputedStyle(button).color.match(/\d+/g).map(Number));
+  assert.ok(color[1] > color[0], "Supporting must stay green after activation");
+  await support.click();
+  const against = fixture.getByRole("button", { name: "反对评论 1", exact: true }).first();
+  await against.click();
+  await fixture.waitForFunction(() => document.querySelector('[aria-label="反对评论 1"]')?.getAttribute("aria-pressed") === "true");
+  assert.equal(await against.locator(".vote-feedback").innerText(), "💩");
+  await against.click();
   await fixture.locator(".toolbar-comment").click();
   await fixture.waitForFunction(() => document.querySelector('[aria-label="评论草稿"]')?.value === "新闻评论草稿恢复测试");
   await fixture.getByRole("button", { name: "关闭评论", exact: true }).click();
@@ -297,6 +311,7 @@ try {
   await fixture.locator(".welcome").waitFor();
   await fixture.locator(".news-row").first().click();
   await fixture.locator(".reader").waitFor();
+  assert.equal(await fixture.getByRole("textbox", { name: "评论草稿" }).count(), 0, "Reopening the same article must not repeat an old compose request");
   assert.equal(await fixture.evaluate(() => !window.dispatchEvent(new MouseEvent("contextmenu", { cancelable: true }))), true);
   for (const key of ["F12", "I", "J", "C", "U"]) assert.equal(await fixture.evaluate((key) => !window.dispatchEvent(new KeyboardEvent("keydown", { key, ctrlKey: key !== "F12", shiftKey: ["I", "J", "C"].includes(key), cancelable: true })), key), true);
   await fs.mkdir("test-results", { recursive: true });
@@ -449,7 +464,15 @@ try {
   assert.equal(await fixture.evaluate(() => window.__fixture.calls.filter((call) => call.command === "circle_action").length), writesBeforeReadonly);
   await fixture.getByRole("button", { name: "我的", exact: true }).click();
   await fixture.getByRole("button", { name: "返回账号首页" }).click();
+  const stream = await fixture.locator(".account-content .profile-stream").boundingBox();
+  assert.ok(stream.height >= 380, `Profile content needs usable height, got ${stream.height}`);
   await fixture.screenshot({ path: "test-results/account-desktop.png" });
+  for (const [name, kind] of [["之家商城", "mall"], ["我的资产", "assets"], ["金币任务", "tasks"], ["我的投稿", "contributions"], ["帮助与反馈", "feedback"]]) {
+    await fixture.getByRole("button", { name, exact: true }).click();
+    await fixture.locator(".official-webview-slot").waitFor();
+    await fixture.waitForFunction((kind) => window.__fixture.calls.some((c) => c.command === "embedded_official" && c.action === "open" && c.kind === kind), kind);
+    await fixture.getByRole("button", { name: "返回我的", exact: true }).click();
+  }
   await fixture.getByRole("button", { name: "重新授权", exact: true }).click();
   await fixture.getByRole("button", { name: "微信扫码", exact: true }).click();
   assert.ok(
@@ -486,6 +509,10 @@ try {
     messagesAndSystemConversations: "pass",
     circleWriteIdentityAndDraftRecovery: "pass",
     uncertainCircleSubmissionNoAutoRetry: "pass",
+    commentCountExcludesHotListLimit: "pass",
+    voteFeedbackAndColor: "pass",
+    embeddedAccountPages: "pass",
+    profileStreamHeight: stream.height,
   };
   await fixture.close();
 

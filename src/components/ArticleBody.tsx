@@ -82,6 +82,7 @@ export default function ArticleBody({
   onError: (text: string) => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
+  const retries = useRef(new Map<HTMLImageElement, () => void>());
   const clean = useMemo(() => {
     // Inert DOM prevents an original-image download before the cache observer runs.
     const template = document.createElement("template");
@@ -89,7 +90,8 @@ export default function ArticleBody({
     template.content.querySelectorAll("img").forEach((image) => {
       const raw = image.getAttribute("src") || "";
       const src = raw.startsWith("//") ? `https:${raw}` : raw;
-      if (src.startsWith("https://")) image.dataset.originalSrc = src;
+      if (!src.startsWith("https://")) { image.remove(); return; }
+      image.dataset.originalSrc = src;
       image.removeAttribute("src");
       image.removeAttribute("srcset");
       image.loading = "lazy";
@@ -112,12 +114,33 @@ export default function ArticleBody({
     let live = true;
     const visible = new WeakSet<Element>();
     const displayed = new Map<HTMLImageElement, string>();
+    const requests = new WeakMap<HTMLImageElement, number>();
+    const originals = new WeakSet<HTMLImageElement>();
+    function load(image: HTMLImageElement, original = false) {
+      const src = image.dataset.originalSrc;
+      if (!src || !live || !visible.has(image)) return;
+      const target = original ? src : imagePreview(src, 960);
+      if (original || target === src) originals.add(image);
+      else originals.delete(image);
+      const token = (requests.get(image) || 0) + 1;
+      requests.set(image, token);
+      image.dataset.imageState = "loading";
+      image.style.height = "auto";
+      void loadDisplayImage(target).then((value) => {
+        if (live && image.isConnected && visible.has(image) && requests.get(image) === token) {
+          releaseDisplayImage(displayed.get(image) || "");
+          displayed.set(image, value);
+          image.src = value;
+        } else releaseDisplayImage(value);
+      });
+    }
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           const image = entry.target as HTMLImageElement;
           if (!entry.isIntersecting) {
             visible.delete(image);
+            requests.set(image, (requests.get(image) || 0) + 1);
             if (image.naturalWidth && image.naturalHeight)
               image.style.aspectRatio = `${image.naturalWidth}/${image.naturalHeight}`;
             image.removeAttribute("src");
@@ -125,27 +148,30 @@ export default function ArticleBody({
             displayed.delete(image);
             continue;
           }
-          visible.add(image);
-          const src = image.dataset.originalSrc;
-          if (src)
-            void loadDisplayImage(imagePreview(src, 960))
-              .then((value) => {
-                if (live && image.isConnected && visible.has(image)) {
-                  releaseDisplayImage(displayed.get(image) || "");
-                  displayed.set(image, value);
-                  image.src = value;
-                } else releaseDisplayImage(value);
-              })
-              .catch(() => {});
+          if (!visible.has(image)) {
+            visible.add(image);
+            load(image);
+          }
         }
       },
       { rootMargin: "500px" },
     );
     element.querySelectorAll("img").forEach((img) => {
+      const alt = img.alt;
       img.onload = () => {
+        img.alt = alt;
+        img.dataset.imageState = "ready";
         if (img.naturalWidth && img.naturalHeight)
           img.style.aspectRatio = `${img.naturalWidth}/${img.naturalHeight}`;
       };
+      img.onerror = () => {
+        if (!live || !visible.has(img)) return;
+        if (!originals.has(img)) { load(img, true); return; }
+        img.dataset.imageState = "error";
+        img.alt = "图片暂不可用，点击重试";
+        img.style.height = "96px";
+      };
+      retries.current.set(img, () => load(img, true));
       observer.observe(img);
     });
     return () => {
@@ -153,10 +179,12 @@ export default function ArticleBody({
       observer.disconnect();
       element.querySelectorAll("img").forEach((image) => {
         image.onload = null;
+        image.onerror = null;
         image.removeAttribute("src");
         releaseDisplayImage(displayed.get(image) || "");
       });
       displayed.clear();
+      retries.current.clear();
       element.querySelectorAll<HTMLMediaElement>("video,audio").forEach((media) => media.pause());
     };
   }, [clean, showImages]);
@@ -170,6 +198,7 @@ export default function ArticleBody({
         const image = element.closest("img");
         if (image) {
           event.preventDefault();
+          if (image.dataset.imageState === "error") { retries.current.get(image)?.(); return; }
           const url = image.dataset.originalSrc;
           if (url) onImage(url, image.src);
           return;

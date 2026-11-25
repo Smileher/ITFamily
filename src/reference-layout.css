@@ -877,7 +877,12 @@
 .app .tail-setting-row strong { display: flex; align-items: center; gap: 7px; }
 .app .tail-setting-row strong svg { width: 18px; height: 18px; color: var(--accent); }
 .app .tail-preview-chip { flex: 0 0 auto; padding: 7px 10px; border-radius: 999px; color: var(--accent); background: var(--accent-soft); font-size: 12px; }
-.app .detail-pane:has(.message-page), .app .detail-pane:has(.settings-page), .app .detail-pane:has(.account-page) { overflow: hidden; }
+.app .detail-pane:has(.message-page), .app .detail-pane:has(.settings-page), .app .detail-pane:has(.account-page), .app .detail-pane:has(.embedded-page) { overflow: hidden; }
+.embedded-page { height: 100%; min-height: 0; display: flex; flex-direction: column; padding: 16px 20px 0; }
+.embedded-heading { display: flex; align-items: center; gap: 14px; flex: 0 0 auto; min-height: 48px; margin-bottom: 12px; }
+.embedded-heading h1 { flex: 1; font-size: 20px; margin: 0; }
+.official-webview-slot { flex: 1; min-height: 0; background: var(--paper); }
+@media(max-width:600px) { .embedded-page { padding: 10px 12px 90px; } .embedded-heading { gap: 6px; } .embedded-heading h1 { font-size: 17px; } }
 .app .settings-page, .app .account-page { height: 100%; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
 .app .settings-layout, .app .account-layout { min-height: 0; flex: 1 1 auto; }
 .app .settings-content, .app .account-content { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
@@ -900,7 +905,15 @@
 .app .comments .comment-actions .comment-against { background: var(--hover); color: #cf3541; }
 .app.dark .comments .comment-support { color: #45c66e; }
 .app.dark .comments .comment-against { color: #ff6876; }
-.app .comments .comment-actions button[aria-pressed=true] { outline: 1px solid currentColor; outline-offset: -1px; }
+.app .comments .comment-actions .comment-support { position: relative; color: #168446; }
+.app .comments .comment-actions .comment-support[aria-pressed=true] { color: #168446; outline: 0; }
+.app.dark .comments .comment-actions .comment-support, .app.dark .comments .comment-actions .comment-support[aria-pressed=true] { color: #45c66e; }
+.app .comments .comment-actions .comment-against { position: relative; }
+.app .comments .comment-actions .comment-against[aria-pressed=true] { color: #cf3541; outline: 0; }
+.app.dark .comments .comment-actions .comment-against[aria-pressed=true] { color: #ff6876; }
+.vote-feedback { position: absolute; left: 50%; bottom: 100%; pointer-events: none; font-size: 24px; line-height: 1; animation: vote-feedback .9s ease-out both; }
+@keyframes vote-feedback { 0% { opacity: 0; transform: translate(-50%,6px) scale(.7); } 25% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%,-28px) scale(1.1); } }
+@media(prefers-reduced-motion:reduce) { .vote-feedback { animation: none; transform: translateX(-50%); } }
 @media(max-width:600px) {
   .app .settings-layout { display: flex; flex-direction: column; }
   .app .settings-sections { flex: 0 0 auto; overflow: visible; }
@@ -919,7 +932,15 @@
   .app .circle-heading h1 { flex: 1; min-width: 0; }
   .app .circle-heading > .muted { display: none; }
 }
-.app .account-page { padding-top: 20px; max-width: 1360px; }
+.app .account-page { padding: 18px 24px 18px; max-width: none; }
+.app .account-page.own-profile .account-header { padding-bottom: 12px; }
+.app .account-page.own-profile .account-header h1 { font-size: 21px; }
+.app .account-content:has(>.user-profile) { overflow: hidden; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.app .account-content > .user-profile { gap: 0; }
+.app .account-content .profile-cover { padding: 14px 18px; background: var(--paper); border-radius: 9px; }
+.app .account-content .profile-stream { padding: 0 18px; background: var(--paper); border-radius: 0 0 9px 9px; }
+.app .account-content .profile-tabs { background: var(--paper); margin-top: 10px; padding: 0 12px; border-radius: 9px 9px 0 0; }
+.app .account-page .account-disclaimer { display: none; }
 .app .account-header { gap: 16px; padding: 0 0 20px; }
 .app .account-header > div { flex: 1; min-width: 0; }
 .app .account-header h1 { font-size: 22px; }

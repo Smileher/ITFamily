@@ -150,7 +150,7 @@ try {
         ...value,
         success: true,
         detail:
-          '<p>受控测试正文</p><script>window.badScriptRan=true</script><img src="javascript:alert(1)">',
+          '<p>受控测试正文</p><script>window.badScriptRan=true</script><img src="javascript:alert(1)"><img src="https://img.ithome.com/news/uploaded/test-fallback.png" alt="原图回退验证">',
         newsauthor: "测试作者",
         newssource: "测试来源",
       },
@@ -162,6 +162,7 @@ try {
       contentType: "text/html",
     }),
   );
+  let emptyComments = false;
   await page.route("**/__comments/**", (route) =>
     route.fulfill({
       json: {
@@ -173,8 +174,9 @@ try {
           canComment: true,
           cannotCommentTip: null,
           ruleHint: "测试提示",
-          comments: [comment],
-          hotComments: [comment],
+          hotCount: 10,
+          comments: emptyComments ? [] : [comment],
+          hotComments: emptyComments ? [] : [comment],
         },
       },
     }),
@@ -194,6 +196,11 @@ try {
       contentType: "image/png",
     }),
   );
+  let failedThumbnails = 0;
+  await page.route("https://img.ithome.com/news/uploaded/test-fallback.png*", (route) => {
+    if (new URL(route.request().url()).search) { failedThumbnails++; return route.fulfill({ status: 404, body: "thumbnail unavailable" }); }
+    return route.fulfill({ body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64"), contentType: "image/png" });
+  });
   await page.evaluate(() => localStorage.clear());
   await page.reload({ waitUntil: "domcontentloaded" });
   await page
@@ -210,6 +217,9 @@ try {
   await page.locator(".reader").waitFor();
   assert.equal(await page.evaluate(() => window.badScriptRan), undefined);
   assert.equal(await page.locator(".article-body script").count(), 0);
+  await page.locator('.article-body img[alt="原图回退验证"]').scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => document.querySelector('.article-body img[alt="原图回退验证"]')?.dataset.imageState === "ready");
+  assert.ok(failedThumbnails > 0, "A failed CDN thumbnail must fall back to the original image");
   assert.equal(await page.getByRole("button", { name: "本机收藏", exact: true }).count(), 0);
   assert.equal(
     await page.locator(".comment-device-tail").first().innerText(),
@@ -224,6 +234,11 @@ try {
   await page.getByRole("button", { name: "关闭图片", exact: true }).click();
   await page.waitForTimeout(400);
   assert.equal(await page.locator(".image-dialog").count(), 0);
+  emptyComments = true;
+  await page.locator(".news-row").nth(1).click();
+  await page.getByRole("heading", { name: "自动化测试：切换文章后保留草稿" }).waitFor();
+  await page.locator(".comments .empty-inline").waitFor();
+  assert.equal(await page.locator(".toolbar-comment .comment-count").innerText(), "0", "An empty article with hotCount=10 must still show zero comments");
   report.fixtures = {
     unauthenticatedComposerBlocked: "pass",
     localFavoriteRemoved: "pass",

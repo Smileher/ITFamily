@@ -37,7 +37,7 @@ const port = await new Promise((resolve) => {
   });
 });
 const child = spawn(executable, [], {
-  windowsHide: true,
+  windowsHide: process.env.ITHOME_UI_REVIEW !== "1" && process.env.ITHOME_TEST_EMBEDDED !== "1",
   stdio: "ignore",
   env: {
     ...process.env,
@@ -97,7 +97,10 @@ try {
   app.on("pageerror", (e) => runtimeErrors.push(e.message));
   const call = (command, args = {}) =>
     app.evaluate(
-      ({ command, args }) => window.__TAURI_INTERNALS__.invoke(command, args),
+      async ({ command, args }) => {
+        try { return await window.__TAURI_INTERNALS__.invoke(command, args); }
+        catch (error) { throw new Error(`${error?.code || command}: ${error?.message || String(error)}`); }
+      },
       { command, args },
     );
   const boot = await call("bootstrap");
@@ -171,6 +174,7 @@ try {
       const data = await call("account_data", { kind, page: 1, cursor: 0 });
       assert.ok(Array.isArray(data) || Array.isArray(data.list));
       report.accountReads[kind] = "pass";
+      if (kind === "following") report.followingRows = (Array.isArray(data) ? data : data.list).length;
     }
   }
   for (const kind of ["profile", "posts", ...(boot.profile.id ? ["comments", "replies"] : [])]) {
@@ -190,6 +194,11 @@ try {
     mask: [app.locator(".sidebar-bottom"), app.locator(".account-button")],
   });
   if (boot.profile.id) {
+    await app.getByRole("button", { name: "我的", exact: true }).click();
+    await app.getByRole("button", { name: "我的关注", exact: true }).click();
+    if (report.followingRows > 0) await app.locator(".account-row").first().waitFor();
+    report.followingRenderedRows = await app.locator(".account-row").count();
+    if (report.followingRows > 0) assert.ok(report.followingRenderedRows > 0, "Official followed users must render in the UI");
     await app.getByRole("button", { name: "消息", exact: true }).click();
     for (const label of ["新闻回复", "圈子回复", "会话与通知", "新闻回复"]) {
       await app.getByRole("tab", { name: label, exact: true }).click();
@@ -238,6 +247,31 @@ try {
   });
   assert.equal(rejected, true);
   report.remoteIsolation = true;
+  if (process.env.ITHOME_TEST_EMBEDDED === "1") {
+    await call("embedded_official", { action: "open", kind: "mall", bounds: { x: 110, y: 140, width: 700, height: 480 } });
+    assert.equal((await call("bootstrap")).version, boot.version, "Main IPC must continue while an official child view exists");
+    const views = await call("plugin:webview|get_all_webviews");
+    assert.ok(views.some((view) => view.label === "official-content" && (view.windowLabel || view.window_label) === "main"), JSON.stringify(views));
+    if (process.env.ITHOME_UI_REVIEW === "1") { console.log("Reviewing embedded mall in main window"); await new Promise((resolve) => setTimeout(resolve, 60000)); }
+    let childPage;
+    for (let i = 0; i < 60; i++) {
+      childPage = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().startsWith("https://mall.ithome.com"));
+      if (childPage) break;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    // The child controller is intentionally outside the main CDP page list;
+    // the view registry above proves it is attached to the main window.
+    report.embeddedChildInspection = childPage ? "cdp-visible" : "native-view-registry";
+    await call("embedded_official", { action: "resize", kind: "mall", bounds: { x: 110, y: 140, width: 500, height: 400 } });
+    await call("embedded_official", { action: "close", kind: "mall", bounds: null });
+    assert.equal((await call("plugin:webview|get_all_webviews")).some((view) => view.label === "official-content"), false);
+    report.embeddedOfficialPage = "main child view registry, resizing and close/release passed; remote popup IPC denied separately";
+  }
+  if (process.env.ITHOME_TEST_SHARE === "1") {
+    await call("share_article", { id: 1032092, title: "小米新机通过 3C 认证" });
+    report.windowsShare = "Windows share API accepted request; no recipient selected";
+    if (process.env.ITHOME_UI_REVIEW === "1") { console.log("Reviewing Windows share UI"); await new Promise((resolve) => setTimeout(resolve, 60000)); }
+  }
   report.sessionAndSettingsUnchanged =
     JSON.stringify(before) === JSON.stringify(await hashes());
   assert.equal(report.sessionAndSettingsUnchanged, true);

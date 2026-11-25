@@ -91,6 +91,12 @@ function Thread({
   const [loading, setLoading] = useState(false);
   const [vote, setVote] = useState({ support: comment.support || 0, against: comment.against || 0, type: comment.voteStatus || 0 });
   const voting = useRef(false);
+  const [feedback, setFeedback] = useState<1 | 2 | null>(null);
+  useEffect(() => {
+    if (!feedback) return;
+    const timer = setTimeout(() => setFeedback(null), 900);
+    return () => clearTimeout(timer);
+  }, [feedback]);
   const visibleChildren = children.filter((child) => !blockedIds.has(child.userInfo?.id));
   const knownChildren = expanded ? visibleChildren : visibleChildren.slice(0, 3);
   useEffect(() => {
@@ -126,6 +132,7 @@ function Thread({
       const count = result.message === undefined || result.message === "" ? NaN : Number(result.message);
       const key = type === 1 ? "support" : "against";
       setVote({ ...vote, [key]: Number.isFinite(count) ? Math.max(0, count) : Math.max(0, vote[key] + (cancel ? -1 : 1)), type: cancel ? 0 : type });
+      setFeedback(cancel ? null : type);
     } catch (e) {
       onError(errorText(e));
       if (errorText(e).includes("登录")) onLogin();
@@ -211,9 +218,10 @@ function Thread({
             onClick={() => void voteClick(1)}
             disabled={loading || readOnly}
           >
-            {vote.type === 1 ? "取消支持" : "支持"}({vote.support})
+            {feedback === 1 && <span className="vote-feedback" aria-hidden="true">🌸</span>}
+            {vote.type === 1 ? "取消" : "支持"}({vote.support})
           </Button>
-          <Button className="comment-against" aria-label={`反对评论 ${comment.id}`} appearance="subtle" size="small" aria-pressed={vote.type === 2} onClick={() => void voteClick(2)} disabled={loading || readOnly}>{vote.type === 2 ? "取消反对" : "反对"}({vote.against})</Button>
+          <Button className="comment-against" aria-label={`反对评论 ${comment.id}`} appearance="subtle" size="small" aria-pressed={vote.type === 2} onClick={() => void voteClick(2)} disabled={loading || readOnly}>{feedback === 2 && <span className="vote-feedback" aria-hidden="true">💩</span>}{vote.type === 2 ? "取消" : "反对"}({vote.against})</Button>
           <Button
             appearance="subtle"
             size="small"
@@ -311,6 +319,7 @@ export default function Comments({
   const ready = useRef(false);
   const head = useRef<HTMLDivElement>(null);
   const loadMore = useRef<HTMLDivElement>(null);
+  const handledComposeRequest = useRef(composeRequest);
   useEffect(() => {
     const root = head.current?.closest(".detail-pane");
     if (!root) return;
@@ -331,7 +340,12 @@ export default function Comments({
     observer.observe(root); observer.observe(head.current!); update();
     return () => { cancelAnimationFrame(frame); root.removeEventListener("scroll", update); observer.disconnect(); onInCommentsChange?.(false); };
   }, [onInCommentsChange]);
-  useEffect(() => { if (composeRequest) void changeReply(null); }, [composeRequest]);
+  useEffect(() => {
+    if (composeRequest !== handledComposeRequest.current) {
+      handledComposeRequest.current = composeRequest;
+      if (composeRequest) void changeReply(null);
+    }
+  }, [composeRequest]);
   useEffect(() => { setComposing(false); }, [profile.id]);
   const flush = async () => {
     if (timer.current) clearTimeout(timer.current);
@@ -407,8 +421,8 @@ export default function Comments({
       );
       if (token !== generation.current) return;
       const floors = [...(value.comments || []), ...(value.hotComments || [])].map((comment) => Number(comment.floorStr?.match(/\d+/)?.[0]) || 0);
-      // The App contract uses hotCount as its displayed total, including replies.
-      const knownCount = Number.isSafeInteger(value.hotCount) && value.hotCount! >= 0 ? value.hotCount! : Math.max(article.item.comments, ...floors);
+      // hotCount is the hot-list limit (currently 10), not the article total.
+      const knownCount = Math.max(article.item.comments, ...floors);
       if (!append) onCountChange?.(article.item.id, knownCount);
       setPage((old) => ({
         ...value,
@@ -588,7 +602,7 @@ export default function Comments({
         />
       ))}
       {page && !list.length && !loading && (
-        <p className="empty-inline">还没有评论，来聊聊你的看法。</p>
+        <p className="empty-inline">{article.item.comments > 0 ? "当前没有可展示的评论，可刷新重试；官方计数可能包含审核或已移除内容。" : "还没有评论，来聊聊你的看法。"}</p>
       )}
       <div ref={loadMore} className="comments-more">
       {page && more && (
