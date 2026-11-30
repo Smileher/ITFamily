@@ -549,6 +549,13 @@ try {
     .last()
     .click();
   await fixture.locator(".settings-sections").getByRole("button", { name: "账号", exact: false }).click();
+  assert.equal(await fixture.locator(".sidebar .nav-active, .sidebar .profile-nav-active").count(), 1,
+    "sidebarSingleSelection: settings highlights only its own entry");
+  assert.equal(await fixture.locator(".sidebar-bottom > button:last-child.nav-active").count(), 1);
+  await fixture.setViewportSize({ width: 375, height: 860 });
+  assert.equal(await fixture.locator(".sidebar .profile-nav-mobile-active").isVisible(), true,
+    "sidebarSingleSelection: mobile settings keeps the visible My entry active");
+  await fixture.setViewportSize({ width: 1280, height: 860 });
   await fixture.getByRole("combobox", { name: "尾巴模式", exact: true }).selectOption("windows");
   await fixture.waitForFunction(() => window.__fixture.settings.deviceTailMode === "windows");
   await fixture.getByText("Windows客户端", { exact: true }).waitFor();
@@ -631,6 +638,7 @@ try {
     circleRichPublishPayloadAndDraftCleanup: "pass",
     circleCommentActionsCompact: "pass",
     circleTopicsFullRow: "pass",
+    sidebarSingleSelection: "pass",
   };
   await fixture.close();
 

@@ -808,9 +808,9 @@ export default function App() {
               appearance="subtle"
               aria-label="我的"
               className={
-                ["profile", "history", "settings"].includes(view)
+                view === "profile"
                   ? "profile-nav-active"
-                  : ""
+                  : ["history", "settings"].includes(view) ? "profile-nav-mobile-active" : ""
               }
               onClick={() => void navigate("profile")}
             >

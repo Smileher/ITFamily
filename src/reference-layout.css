@@ -1050,6 +1050,7 @@
   .app .account-menu > button { gap: 8px; }
 }
 @media (max-width: 600px) {
+  .app .sidebar-bottom .profile-nav-mobile-active { background: var(--accent-soft); color: var(--accent); border-radius: 20px; }
   .app .settings-page, .app .account-page { padding: 10px 12px 82px; }
   .app .settings-page .page-heading { padding-bottom: 5px; margin-bottom: 8px; }
   .app .settings-page .page-heading h1, .app .account-header h1 { font-size: 19px; }
