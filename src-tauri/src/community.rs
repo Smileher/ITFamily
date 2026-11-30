@@ -111,10 +111,19 @@ impl Api {
     }
 
     pub async fn circle_action(&self, kind: &str, id: u64, reply: u64, topic: u64, body: &str, enabled: bool) -> Result<Value> {
+        self.circle_action_rich(kind, id, reply, topic, body, enabled, None).await
+    }
+
+    pub async fn circle_action_rich(&self, kind: &str, id: u64, reply: u64, topic: u64, body: &str, enabled: bool, compose: Option<&crate::circle_media::CircleCompose>) -> Result<Value> {
         let (path, mut payload) = circle_request(kind, id, reply, topic, body, enabled)?;
         let _write = self.writes.lock().await;
         if self.store.settings()?.read_only {
             return Err(AppError::new("readonly", "只读模式已开启，请在设置中关闭后操作"));
+        }
+        if let Some(compose) = compose {
+            if !["post", "reply"].contains(&kind) { return Err(AppError::new("validation", "此操作不支持帖子内容")); }
+            payload["contents"] = self.circle_compose_contents(compose)?;
+            if kind == "post" { payload["bigImage"] = json!(compose.big_image); }
         }
         if ["post", "reply"].contains(&kind) {
             if let Some(device) = crate::desktop::tail_device(&self.store.settings()?.device_tail_mode)? {

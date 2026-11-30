@@ -7,6 +7,7 @@ const base = process.env.ITHOME_TEST_URL || "http://127.0.0.1:5173";
 const browser = await chromium.launch({ headless: true, channel: "msedge" });
 const report = { publicCircle: {}, fixtures: {}, qr: {} };
 try {
+  if (process.env.ITHOME_FIXTURES_ONLY !== "1") {
   const live = await browser.newPage({
     viewport: { width: 1280, height: 860 },
   });
@@ -37,6 +38,7 @@ try {
   await live.locator(".circle-card").first().waitFor({ timeout: 30000 });
   report.publicCircle.topicAndMobileDetail = "pass";
   await live.close();
+  }
 
   // A native IPC test double exercises account writes without touching the user's account.
   const fixture = await browser.newPage({
@@ -44,8 +46,10 @@ try {
   });
   const errors = [];
   fixture.on("pageerror", (error) => errors.push(error.message));
+  const imageBytes = await fs.readFile("src-tauri/icons/32x32.png");
+  await fixture.route("https://qimg.ithome.com/newfiles/circle-render.png*", (route) => route.fulfill({ body: imageBytes, contentType: "image/png" }));
   await fixture.addInitScript(
-    ({ defaults }) => {
+    ({ defaults, imageBase64 }) => {
       window.isTauri = true;
       const state = {
         settings: defaults,
@@ -68,6 +72,8 @@ try {
         next: 0,
         circleDrafts: {},
         failCircleWrite: false,
+        failCircleImage: false,
+        imageCount: 0,
         badges: { comments: 4, posts: 2, messages: 3 },
         newsDrafts: JSON.parse(sessionStorage.getItem("fixture-news-drafts") || "{}"),
       };
@@ -185,6 +191,19 @@ try {
             state.circleDrafts[`${args.id}:${args.reply}:${args.topic}`] = args.body;
             return;
           }
+          if (command === "import_circle_image" || command === "import_circle_file") {
+            const id = String(++state.imageCount).padStart(64, "0") + ".png";
+            return { id, mime: "image/png", caption: "" };
+          }
+          if (command === "circle_image_data") {
+            return Uint8Array.from(atob(imageBase64), (ch) => ch.charCodeAt(0)).buffer;
+          }
+          if (command === "upload_circle_image") {
+            state.calls.push({ command, ...args });
+            if (state.failCircleImage) throw { message: "模拟图片上传失败，草稿已保留" };
+            return { url: "https://qimg.ithome.com/newfiles/circle-render.png", width: 32, height: 32 };
+          }
+          if (command === "open_external") { state.calls.push({ command, ...args }); return; }
           if (command === "message_data") {
             if (args.kind === "unread") return { totalCount: 3 };
             if (args.kind === "conversations") return [{ id: 1, anotherUserId: -1, summary: "系统消息测试摘要", lastTime: "2026-11-24T12:00:00", notReadMessageCount: 1, anotherUserBaseInfoModel: { id: -1, userNick: "通知测试" } }];
@@ -193,7 +212,13 @@ try {
             return { current: 1, total: 1, pageSize: 20, list: [{ id: 9, contentId: 77, user: { id: 1, userNick: "测试圈子回复" }, contents: [{ type: 0, content: "圈子回复测试" }], createTime: "2026-11-24T12:00:00" }] };
           }
           if (command === "get_circle") {
-            const post = { id: 77, user: { id: 1, userNick: "圈子测试家友" }, contents: [{ type: 0, content: "圈子互动测试正文" }], support: 2, voteStatus: 0, starStatus: 0, commentCount: 1, createTime: "2026-11-24T12:00:00" };
+            const post = { id: 77, user: { id: 1, userNick: "圈子测试家友" }, contents: [
+              { type: 0, content: "圈子互动测试正文" },
+              { type: 2, content: "微软商店地址", link: "https://apps.microsoft.com/detail/fixture" },
+              { type: 1, src: "https://qimg.ithome.com/newfiles/circle-render.png", content: "账号 小尾巴设置" },
+              { type: 0, content: "图片后面的正文" },
+              { type: 3, content: "#真实协议测试话题#", topicId: 4030 },
+            ], pictures: [{ src: "https://qimg.ithome.com/newfiles/circle-render.png", alt: "账号 小尾巴设置" }], support: 2, voteStatus: 0, starStatus: 0, commentCount: 1, createTime: "2026-11-24T12:00:00" };
             const data = args.kind === "detail" ? post : args.kind === "comments" ? { list: [{ ...post, id: 78, floorStr: "1楼", contents: [{ type: 0, content: "圈子评论测试" }] }], total: 1 } : { list: [{ feedType: 7, feedContent: { data: [{ id: 4030, name: "真实协议测试话题" }] } }, { feedType: 2, feedContent: post }], leftCount: 0 };
             return { data, stale: false, savedAt: Date.now() / 1000 };
           }
@@ -260,7 +285,7 @@ try {
         },
       };
     },
-    { defaults: { ...defaultSettings, validateSessionOnStart: false } },
+    { defaults: { ...defaultSettings, validateSessionOnStart: false }, imageBase64: imageBytes.toString("base64") },
   );
   await fixture.goto(base);
   await fixture.locator(".comment-thread").first().waitFor();
@@ -398,6 +423,21 @@ try {
   await fixture.getByRole("button", { name: "圈子", exact: true }).click();
   await fixture.locator(".circle-open").first().click();
   await fixture.getByRole("button", { name: "写评论", exact: true }).waitFor();
+  const articleImage = fixture.locator(".circle-reading .circle-article-image");
+  assert.equal(await articleImage.count(), 1, "Inline images must not repeat in the picture grid");
+  assert.equal(await articleImage.locator("figcaption").innerText(), "账号 小尾巴设置");
+  assert.ok((await articleImage.boundingBox()).width > 400, "Article screenshots should use reading width");
+  await fixture.locator(".circle-reading .circle-inline-link").click();
+  assert.ok(await fixture.evaluate(() => window.__fixture.calls.some((call) => call.command === "open_external" && call.url === "https://apps.microsoft.com/detail/fixture")));
+  assert.equal(await fixture.locator(".circle-reading .circle-inline-topic").innerText(), "#真实协议测试话题#");
+  assert.ok(await fixture.locator(".circle-reading .circle-copy").first().evaluate((element) => {
+    const children = Array.from(element.children);
+    return children.findIndex((item) => item.tagName === "FIGURE") < children.findIndex((item) => item.textContent === "图片后面的正文");
+  }));
+  await fixture.locator(".circle-reading .circle-inline-topic").click();
+  await fixture.getByRole("heading", { name: "真实协议测试话题", exact: true }).waitFor();
+  await fixture.locator(".circle-open").first().click();
+  await fixture.getByRole("button", { name: "写评论", exact: true }).waitFor();
   await fixture.getByRole("button", { name: "点赞 2", exact: true }).click();
   await fixture.getByRole("button", { name: "已赞 3", exact: true }).waitFor();
   await fixture.locator(".circle-post-actions").getByRole("button", { name: "收藏", exact: true }).click();
@@ -432,6 +472,59 @@ try {
   await fixture.getByRole("button", { name: "发布动态", exact: true }).click();
   await fixture.getByRole("dialog").waitFor({ state: "hidden" });
   assert.ok(await fixture.evaluate(() => window.__fixture.calls.some((call) => call.kind === "post" && call.id === 0 && call.topic === 4030)));
+  await fixture.getByRole("button", { name: "发帖", exact: true }).click();
+  await fixture.getByRole("textbox", { name: "圈子草稿" }).fill("图文动态恢复测试");
+  await fixture.locator('input[aria-label="添加圈子图片"]').setInputFiles(["src-tauri/icons/32x32.png", "src-tauri/icons/128x128.png"]);
+  await fixture.waitForFunction(() => document.querySelectorAll(".circle-compose-image").length === 2 && !document.querySelector('[aria-label="圈子草稿"]')?.disabled);
+  await fixture.getByRole("textbox", { name: "图片 1 说明", exact: true }).fill("首页截图");
+  await fixture.getByRole("textbox", { name: "图片 2 说明", exact: true }).fill("设置截图");
+  await fixture.getByRole("button", { name: "前移图片 2", exact: true }).click();
+  assert.equal(await fixture.getByRole("textbox", { name: "图片 1 说明", exact: true }).inputValue(), "设置截图");
+  await fixture.getByRole("button", { name: "查看图片 1", exact: true }).click();
+  await fixture.getByRole("button", { name: "关闭预览", exact: true }).click();
+  await fixture.getByRole("textbox", { name: "圈子草稿" }).evaluate((element) => {
+    const transfer = new DataTransfer(); transfer.items.add(new File([new Uint8Array([1, 2, 3])], "paste.png", { type: "image/png" }));
+    element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true }));
+  });
+  await fixture.waitForFunction(() => document.querySelectorAll(".circle-compose-image").length === 3 && !document.querySelector('[aria-label="圈子草稿"]')?.disabled);
+  await fixture.getByRole("button", { name: "移除图片 3", exact: true }).click();
+  assert.equal(await fixture.locator(".circle-compose-image").count(), 2);
+  await fixture.getByRole("checkbox", { name: "大图模式", exact: true }).check();
+  await fixture.getByRole("button", { name: "＃ 话题", exact: true }).click();
+  await fixture.getByRole("button", { name: "链接", exact: true }).click();
+  await fixture.getByRole("textbox", { name: "链接文字", exact: true }).fill("微软商店");
+  await fixture.getByRole("textbox", { name: "链接地址", exact: true }).fill("https://apps.microsoft.com/detail/fixture");
+  await fixture.getByRole("button", { name: "插入", exact: true }).click();
+  await fixture.getByRole("button", { name: "暂存并关闭", exact: true }).click();
+  await fixture.getByRole("button", { name: "发帖", exact: true }).click();
+  await fixture.getByRole("textbox", { name: "图片 1 说明", exact: true }).waitFor();
+  await fixture.waitForFunction(() => Array.from(document.querySelectorAll(".circle-compose-preview img")).length === 2 &&
+    Array.from(document.querySelectorAll(".circle-compose-preview img")).every((image) => image.naturalWidth === 32));
+  assert.equal(await fixture.getByRole("textbox", { name: "图片 1 说明", exact: true }).inputValue(), "设置截图");
+  assert.equal(await fixture.getByRole("textbox", { name: "图片 2 说明", exact: true }).inputValue(), "首页截图");
+  assert.equal(await fixture.getByRole("checkbox", { name: "大图模式", exact: true }).isChecked(), true);
+  const postsBeforeUploadFailure = await fixture.evaluate(() => window.__fixture.calls.filter((call) => call.command === "circle_action" && call.kind === "post").length);
+  await fixture.evaluate(() => { window.__fixture.failCircleImage = true; });
+  await fixture.getByRole("button", { name: "发布动态", exact: true }).click();
+  await fixture.getByRole("alert").getByText(/模拟图片上传失败/).waitFor();
+  assert.equal(await fixture.evaluate(() => window.__fixture.calls.filter((call) => call.command === "circle_action" && call.kind === "post").length), postsBeforeUploadFailure);
+  assert.equal(await fixture.locator(".circle-compose-image").count(), 2);
+  await fixture.evaluate(() => { window.__fixture.failCircleImage = false; });
+  await fixture.getByRole("button", { name: "重试上传", exact: true }).click();
+  await fixture.waitForFunction(() => !document.querySelector('[aria-label="圈子草稿"]')?.disabled);
+  await fixture.screenshot({ path: "test-results/circle-compose-images-fixture.png" });
+  await fixture.setViewportSize({ width: 375, height: 860 });
+  assert.equal(await fixture.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+  await fixture.screenshot({ path: "test-results/circle-compose-images-mobile-fixture.png" });
+  await fixture.setViewportSize({ width: 1280, height: 860 });
+  await fixture.getByRole("button", { name: "发布动态", exact: true }).click();
+  await fixture.getByRole("dialog").waitFor({ state: "hidden" });
+  const imagePost = await fixture.evaluate(() => window.__fixture.calls.filter((call) => call.command === "circle_action" && call.kind === "post").at(-1));
+  assert.deepEqual(imagePost.compose.images.map((image) => image.caption), ["设置截图", "首页截图"]);
+  assert.equal(imagePost.compose.bigImage, true);
+  assert.ok(imagePost.compose.elements.some((element) => element.type === 3 && element.topicId === 4030));
+  assert.ok(imagePost.compose.elements.some((element) => element.type === 2 && element.content === "微软商店" && element.link === "https://apps.microsoft.com/detail/fixture"));
+  assert.equal(await fixture.evaluate(() => Object.values(window.__fixture.circleDrafts).filter(Boolean).length), 0);
   await fixture
     .getByRole("button", { name: "设置", exact: true })
     .last()
@@ -513,9 +606,14 @@ try {
     voteFeedbackAndColor: "pass",
     embeddedAccountPages: "pass",
     profileStreamHeight: stream.height,
+    circleOrderedImagesCaptionsLinksAndTopics: "pass",
+    circleImageImportPasteReorderAndDraftRestore: "pass",
+    circleImageUploadFailureBlocksPublishAndRetainsDraft: "pass",
+    circleRichPublishPayloadAndDraftCleanup: "pass",
   };
   await fixture.close();
 
+  if (process.env.ITHOME_FIXTURES_ONLY !== "1") {
   const qr = await browser.newPage({ viewport: { width: 460, height: 600 } });
   await qr.addInitScript({ path: "src-tauri/src/official-login.js" });
   for (const mode of ["wechat", "app"]) {
@@ -538,6 +636,7 @@ try {
     report.qr[mode] = "official QR displayed; phone confirmation not performed";
   }
   await qr.close();
+  }
   await fs.writeFile(
     "test-results/features-report.json",
     JSON.stringify(report, null, 2),

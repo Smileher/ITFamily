@@ -1,33 +1,50 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Textarea } from "@fluentui/react-components";
-import { backend } from "../bridge";
+import { Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Input, Textarea } from "@fluentui/react-components";
+import { backend, native } from "../bridge";
 import { errorText } from "../domain";
+import { circleTextElements, readCircleDraft } from "../circle-compose";
+import type { CircleAttachment, CircleDraft } from "../circle-compose";
 import type { CircleTopic } from "../types";
+import officialEmojis from "../emoji.json";
 
+const emptyDraft = (): CircleDraft => ({ version: 1, body: "", images: [], bigImage: false });
 export default function CircleComposer({ id, reply, name, topics, initialTopic, account, readOnly, registerFlush, onClose, onSent }: {
   id: number; reply: number; name: string; topics: CircleTopic[]; initialTopic: number; account: number; readOnly: boolean;
   registerFlush: (flush: () => Promise<void>) => void; onClose: () => void; onSent: () => void;
 }) {
   const [topic, setTopic] = useState(initialTopic || topics[0]?.id || 0);
-  const [body, setBody] = useState("");
+  const [draft, setDraft] = useState<CircleDraft>(emptyDraft);
+  const draftRef = useRef(draft);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [ready, setReady] = useState(false);
   const [sending, setSending] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [sent, setSent] = useState(false);
-  const pending = useRef<{ topic: number; body: string } | null>(null);
+  const [previews, setPreviews] = useState<Record<string, string>>({});
+  const [preview, setPreview] = useState("");
+  const [uploads, setUploads] = useState<Record<string, string>>({});
+  const [panel, setPanel] = useState<"" | "emoji" | "link">("");
+  const [linkTitle, setLinkTitle] = useState("");
+  const [linkUrl, setLinkUrl] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const previewUrls = useRef(new Map<string, string>());
+  const pending = useRef<{ topic: number; draft: CircleDraft } | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const live = useRef(true);
   const inFlight = useRef(false);
+  const importingRef = useRef(false);
+  const disabled = !ready || sending || importing || sent || readOnly;
   async function flush() {
     if (timer.current) clearTimeout(timer.current);
     const value = pending.current;
     if (!value) { await queue.current; return; }
     pending.current = null;
-    const write = queue.current.catch(() => {}).then(() => backend.saveCircleDraft(id, reply, value.topic, value.body, account));
+    const hasContent = !!value.draft.body || !!value.draft.images.length;
+    const write = queue.current.catch(() => {}).then(() => backend.saveCircleDraft(id, reply, value.topic, hasContent ? JSON.stringify(value.draft) : "", account));
     queue.current = write;
-    try { await write; if (live.current) setStatus(value.body ? "草稿已保存" : ""); }
+    try { await write; if (live.current) setStatus(hasContent ? "草稿已保存" : ""); }
     catch (e) { if (!pending.current) pending.current = value; throw e; }
   }
   const latestFlush = useRef(flush);
@@ -39,53 +56,180 @@ export default function CircleComposer({ id, reply, name, topics, initialTopic, 
       live.current = false;
       registerFlush(async () => {});
       void latestFlush.current().catch(() => {});
+      for (const url of previewUrls.current.values()) URL.revokeObjectURL(url);
+      previewUrls.current.clear();
     };
   }, [registerFlush]);
   useEffect(() => {
     let active = true;
-    setReady(false); setBody(""); setError("");
+    setReady(false); setDraft(emptyDraft()); setUploads({}); setError("");
     void backend.circleDraft(id, reply, id ? 0 : topic).then((value) => {
-      if (active) { setBody(value); setStatus(value ? "已恢复草稿" : ""); setReady(true); }
+      if (active) {
+        const restored = readCircleDraft(value);
+        draftRef.current = restored; setDraft(restored);
+        setStatus(value ? "已恢复草稿" : ""); setReady(true);
+      }
     }).catch((e) => { if (active) setError(errorText(e)); });
     return () => { active = false; };
   }, [id, reply, topic, account]);
-  function edit(value: string) {
-    setBody(value); setError("");
-    pending.current = { topic: id ? 0 : topic, body: value };
+  const imageKey = draft.images.map((image) => image.id).join(":");
+  useEffect(() => {
+    let active = true;
+    const ids = new Set(draft.images.map((image) => image.id));
+    for (const [key, url] of previewUrls.current) {
+      if (!ids.has(key)) { URL.revokeObjectURL(url); previewUrls.current.delete(key); }
+    }
+    setPreviews(Object.fromEntries(previewUrls.current));
+    for (const image of draft.images) {
+      if (previewUrls.current.has(image.id)) continue;
+      void backend.circleImageData(image.id, image.mime, account).then((url) => {
+        if (!active || !live.current) { URL.revokeObjectURL(url); return; }
+        previewUrls.current.set(image.id, url);
+        setPreviews(Object.fromEntries(previewUrls.current));
+      }).catch((e) => { if (active) setError(errorText(e)); });
+    }
+    return () => { active = false; };
+  }, [imageKey, account]);
+  function edit(value: CircleDraft) {
+    draftRef.current = value; setDraft(value); setError("");
+    pending.current = { topic: id ? 0 : topic, draft: value };
     setStatus("正在保存…");
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => void flush().catch((e) => { if (live.current) setError(errorText(e)); }), 350);
   }
+  async function addImages(files: File[] | string[]) {
+    if (disabled || inFlight.current || importingRef.current) return;
+    importingRef.current = true; setImporting(true); setError("");
+    try {
+      // Import in sequence so several full-size images do not occupy IPC memory together.
+      for (const file of files) {
+        const image = typeof file === "string" ? await backend.importCircleFile(file, account) : await backend.importCircleImage(file, account);
+        if (!live.current) return;
+        edit({ ...draftRef.current, images: [...draftRef.current.images, image] });
+      }
+      await flush();
+    } catch (e) { if (live.current) setError(errorText(e)); }
+    finally { importingRef.current = false; if (live.current) setImporting(false); }
+  }
+  const dropImages = useRef(addImages);
+  dropImages.current = addImages;
+  useEffect(() => {
+    if (!native) return;
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    void import("@tauri-apps/api/webview").then(({ getCurrentWebview }) => getCurrentWebview().onDragDropEvent((event) => {
+      if (active && event.payload.type === "drop") void dropImages.current(event.payload.paths);
+    })).then((stop) => { if (active) unlisten = stop; else stop(); }).catch(() => {});
+    return () => { active = false; unlisten?.(); };
+  }, []);
   async function close() {
-    if (inFlight.current) return;
+    if (inFlight.current || importingRef.current) return;
     try { await flush(); onClose(); } catch (e) { setError(errorText(e)); }
   }
+  async function upload(image: CircleAttachment) {
+    setUploads((value) => ({ ...value, [image.id]: "上传中…" }));
+    try {
+      await backend.uploadCircleImage(image.id, account);
+      if (live.current) setUploads((value) => ({ ...value, [image.id]: "已上传" }));
+    } catch (e) {
+      if (live.current) setUploads((value) => ({ ...value, [image.id]: "上传失败" }));
+      throw e;
+    }
+  }
+  async function retry(image: CircleAttachment) {
+    if (disabled || inFlight.current) return;
+    inFlight.current = true; setSending(true);
+    try { await upload(image); setError(""); } catch (e) { if (live.current) setError(errorText(e)); }
+    finally { inFlight.current = false; if (live.current) setSending(false); }
+  }
   async function send() {
-    if (!ready || readOnly || inFlight.current || sent || !body.trim() || (!id && !topic)) return;
+    if (disabled || inFlight.current || importingRef.current || !draft.body.trim() || (!id && !topic)) return;
     inFlight.current = true; setSending(true); setError("");
+    const value = draftRef.current;
     try {
       await flush();
-      await backend.circleAction(id ? "reply" : "post", id, reply, id ? 0 : topic, body);
+      for (const image of value.images) await upload(image);
       if (!live.current) return;
-      // A confirmed submission must stay disabled even if local draft cleanup fails.
+      setStatus("正在提交帖子…");
+      await backend.circleAction(id ? "reply" : "post", id, reply, id ? 0 : topic, value.body, true,
+        { images: value.images, elements: circleTextElements(value.body, topics), bigImage: value.bigImage, account });
+      if (!live.current) return;
+      // A confirmed submission stays disabled even when local draft cleanup fails.
       setSent(true); setStatus("已提交，以官方审核结果为准");
-      pending.current = { topic: id ? 0 : topic, body: "" };
+      pending.current = { topic: id ? 0 : topic, draft: emptyDraft() };
       await flush();
       if (live.current) { onSent(); onClose(); }
     } catch (e) { if (live.current) setError(errorText(e)); }
     finally { inFlight.current = false; if (live.current) setSending(false); }
   }
-  return <Dialog open onOpenChange={(_, data) => { if (!data.open) void close(); }}><DialogSurface className="compose-dialog"><DialogBody>
+  function insert(text: string) {
+    edit({ ...draftRef.current, body: `${draftRef.current.body}${draftRef.current.body ? "\n" : ""}${text}` });
+  }
+  function move(index: number, offset: number) {
+    const images = [...draftRef.current.images];
+    [images[index], images[index + offset]] = [images[index + offset], images[index]];
+    edit({ ...draftRef.current, images });
+  }
+  return <Dialog open onOpenChange={(_, data) => { if (!data.open) void close(); }}><DialogSurface className="compose-dialog circle-compose-dialog"><DialogBody>
     <DialogTitle>{id ? name ? `回复 ${name}` : "评论帖子" : "发布圈子动态"}</DialogTitle>
-    <DialogContent><div className="composer">
-      {!id && <label className="circle-topic-select">选择话题<select aria-label="发帖话题" disabled={sending || !ready || sent} value={topic} onChange={(event) => {
+    <DialogContent><div className="composer" onPaste={(event) => {
+      const files = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith("image/"));
+      if (files.length) { event.preventDefault(); void addImages(files); }
+    }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => {
+      event.preventDefault(); if (event.dataTransfer.files.length) void addImages(Array.from(event.dataTransfer.files));
+    }}>
+      {!id && <label className="circle-topic-select">发布到<select aria-label="发帖话题" disabled={disabled} value={topic} onChange={(event) => {
         const value = Number(event.target.value);
         void flush().then(() => setTopic(value)).catch((e) => setError(errorText(e)));
       }}>{!topics.length && <option value={0}>请先刷新圈子加载话题</option>}{topics.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>}
-      <Textarea aria-label="圈子草稿" placeholder={id ? "聊聊你的看法…" : "分享你的科技生活…"} value={body} onChange={(_, data) => edit(data.value)} disabled={!ready || sending || sent || readOnly} resize="vertical" autoFocus
+      <Textarea aria-label="圈子草稿" placeholder={id ? "聊聊你的看法…" : "分享你的科技生活…\n支持粘贴截图，也可以把图片拖进来"} value={draft.body}
+        onChange={(_, data) => edit({ ...draftRef.current, body: data.value })} disabled={disabled} resize="vertical" autoFocus
         onKeyDown={(event) => { if (event.ctrlKey && event.key === "Enter") { event.preventDefault(); void send(); } }} />
+      <div className="circle-compose-tools">
+        <Button size="small" disabled={disabled} onClick={() => input.current?.click()}>＋ 图片</Button>
+        <Button size="small" disabled={disabled} onClick={() => setPanel(panel === "emoji" ? "" : "emoji")}>表情</Button>
+        <Button size="small" disabled={disabled || !topic} onClick={() => { const value = topics.find((item) => item.id === topic); if (value) insert(`#${value.name}#`); }}>＃ 话题</Button>
+        <Button size="small" disabled={disabled} onClick={() => setPanel(panel === "link" ? "" : "link")}>链接</Button>
+        <span className="muted tiny">{draft.body.length} 字{draft.images.length ? ` · ${draft.images.length} 张图片` : ""}</span>
+        <input ref={input} type="file" aria-label="添加圈子图片" hidden multiple accept="image/png,image/jpeg,image/gif,image/webp" disabled={disabled}
+          onChange={(event) => { const files = Array.from(event.target.files || []); event.target.value = ""; void addImages(files); }} />
+      </div>
+      {panel === "emoji" && <div className="circle-compose-emojis">{Object.keys(officialEmojis).slice(0, 24).map((emoji) => <Button key={emoji} size="small" disabled={disabled} onClick={() => {
+        edit({ ...draftRef.current, body: draftRef.current.body + `[${emoji}]` }); setPanel("");
+      }}>{emoji}</Button>)}</div>}
+      {panel === "link" && <div className="circle-compose-link">
+        <Input aria-label="链接文字" placeholder="链接文字（可选）" value={linkTitle} disabled={disabled} onChange={(_, data) => setLinkTitle(data.value)} />
+        <Input aria-label="链接地址" placeholder="https://…" value={linkUrl} disabled={disabled} onChange={(_, data) => setLinkUrl(data.value)} />
+        <Button disabled={disabled || !/^https?:\/\/\S+$/i.test(linkUrl)} onClick={() => {
+          insert(linkTitle.trim() ? `[${linkTitle.trim()}](${linkUrl.trim()})` : linkUrl.trim()); setLinkTitle(""); setLinkUrl(""); setPanel("");
+        }}>插入</Button>
+      </div>}
+      {!!draft.images.length && <div className="circle-compose-images">{draft.images.map((image, index) => <div className="circle-compose-image" key={`${image.id}:${index}`}>
+        <button className="circle-compose-preview" disabled={!previews[image.id]} aria-label={`查看图片 ${index + 1}`} onClick={() => setPreview(previews[image.id])}>
+          {previews[image.id] ? <img src={previews[image.id]} alt={`待发布图片 ${index + 1}`} /> : <span className="muted tiny">正在读取图片…</span>}
+          <span className="circle-image-number">{index + 1}</span>
+        </button>
+        <Input size="small" aria-label={`图片 ${index + 1} 说明`} placeholder="图片说明（可选）" value={image.caption} disabled={disabled} onChange={(_, data) => edit({ ...draftRef.current,
+          images: draftRef.current.images.map((value, position) => position === index ? { ...value, caption: data.value } : value) })} />
+        <div className="circle-image-actions">
+          <Button size="small" appearance="subtle" aria-label={`前移图片 ${index + 1}`} disabled={disabled || index === 0} onClick={() => move(index, -1)}>←</Button>
+          <Button size="small" appearance="subtle" aria-label={`后移图片 ${index + 1}`} disabled={disabled || index === draft.images.length - 1} onClick={() => move(index, 1)}>→</Button>
+          <Button size="small" appearance="subtle" aria-label={`移除图片 ${index + 1}`} disabled={disabled} onClick={() => edit({ ...draftRef.current, images: draftRef.current.images.filter((_, position) => position !== index) })}>移除</Button>
+        </div>
+        <span className="tiny muted" role="status">{uploads[image.id] || "待上传"}</span>
+        {uploads[image.id] === "上传失败" && <Button size="small" disabled={disabled} onClick={() => void retry(image)}>重试上传</Button>}
+      </div>)}</div>}
+      {!id && !!draft.images.length && <Checkbox label="大图模式" checked={draft.bigImage} disabled={disabled} onChange={(_, data) => edit({ ...draftRef.current, bigImage: data.checked === true })} />}
       {error && <p className="inline-error" role="alert">{error}</p>}
-      <div className="composer-footer"><span role="status" className="muted tiny">{status || "文字动态 · 由官方服务审核"}</span><Button appearance="primary" disabled={!ready || sending || sent || readOnly || !body.trim() || (!id && !topic)} onClick={() => void send()}>{sending ? "提交中…" : id ? "发表回复" : "发布动态"}</Button></div>
-    </div></DialogContent><DialogActions><Button disabled={sending} onClick={() => void close()}>暂存并关闭</Button></DialogActions>
-  </DialogBody></DialogSurface></Dialog>;
+      <p role="status" className="muted tiny circle-compose-status">{importing ? "正在保存图片…" : sending ? status.startsWith("正在提交") ? status : "正在上传并提交，请稍候…" : status || "支持图文动态 · 由官方服务审核"}</p>
+    </div></DialogContent><DialogActions>
+      <Button disabled={sending || importing} onClick={() => void close()}>暂存并关闭</Button>
+      <Button appearance="primary" disabled={disabled || !draft.body.trim() || (!id && !topic)} onClick={() => void send()}>{sending ? "处理中…" : id ? "发表回复" : "发布动态"}</Button>
+    </DialogActions>
+  </DialogBody>
+    <Dialog open={!!preview} onOpenChange={(_, data) => { if (!data.open) setPreview(""); }}><DialogSurface className="circle-local-preview"><DialogBody>
+      <DialogTitle>图片预览</DialogTitle><DialogContent><img src={preview || undefined} alt="待发布图片预览" /></DialogContent>
+      <DialogActions><Button onClick={() => setPreview("")}>关闭预览</Button></DialogActions>
+    </DialogBody></DialogSurface></Dialog>
+  </DialogSurface></Dialog>;
 }

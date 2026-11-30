@@ -22,62 +22,7 @@ import CachedImage from "./CachedImage";
 import { CommentText, DeviceSource } from "./Comments";
 import UserAvatar from "./UserAvatar";
 import CircleComposer from "./CircleComposer";
-
-function PostContent({
-  post,
-  preview,
-  onImage,
-}: {
-  post: CirclePost;
-  preview?: boolean;
-  onImage: (source: string, display?: string) => void;
-}) {
-  const pictures = post.pictures || [];
-  return (
-    <>
-      {post.title && <h2 className="circle-post-title">{post.title}</h2>}
-      <div
-        className={`comment-content circle-copy ${preview ? "preview" : ""}`}
-      >
-        {post.contents?.map((element, index) =>
-          element.type === 0 ? (
-            <CommentText key={index} value={element.content || ""} />
-          ) : element.src &&
-            !pictures.some((picture) => picture.src === element.src) ? (
-            <CachedImage
-              key={index}
-              src={element.src}
-              alt="圈子图片"
-              className="comment-image"
-              onClick={(display) => onImage(element.src!, display)}
-            />
-          ) : (
-            <span key={index}>{element.content || ""}</span>
-          ),
-        )}
-      </div>
-      {!!pictures.length && (
-        <div
-          className={`circle-pictures ${pictures.length === 1 ? "single" : ""}`}
-        >
-          {pictures.slice(0, preview ? 3 : undefined).map((picture, index) => (
-            <CachedImage
-              key={index}
-              src={picture.thumbSrc || picture.src}
-              alt="圈子图片"
-              onClick={(display) =>
-                onImage(picture.originSrc || picture.src, display)
-              }
-            />
-          ))}
-        </div>
-      )}
-      {!!post.videos?.length && (
-        <p className="muted tiny">本帖含视频，请在官方客户端播放。</p>
-      )}
-    </>
-  );
-}
+import PostContent from "./CirclePostContent";
 function Identity({ post }: { post: CirclePost }) {
   return (
     <div className="circle-identity">
@@ -120,6 +65,7 @@ function CircleReply({
   onVote,
   actionBusy,
   readOnly,
+  onTopic,
 }: {
   post: CirclePost;
   contentId: number;
@@ -129,6 +75,7 @@ function CircleReply({
   onVote: (post: CirclePost) => void;
   actionBusy: boolean;
   readOnly: boolean;
+  onTopic: (topic: CircleTopic) => void;
 }) {
   const [replies, setReplies] = useState(post.replyComments || []);
   const [busy, setBusy] = useState(false);
@@ -158,7 +105,7 @@ function CircleReply({
       {post.replyUser && (
         <div className="reply-to">回复 {post.replyUser.userNick}</div>
       )}
-      <PostContent post={post} onImage={onImage} />
+      <PostContent post={post} onImage={onImage} onTopic={onTopic} />
       <div className="circle-counts muted tiny">
         <Button size="small" appearance="subtle" icon={<ThumbLikeRegular />} aria-label={`点赞评论 ${post.id}`} aria-pressed={post.voteStatus === 1} disabled={actionBusy || readOnly} onClick={() => onVote(post)}>{post.support || 0}</Button>
         <Button size="small" appearance="subtle" disabled={actionBusy || readOnly} onClick={() => onReply(post)}>回复</Button>
@@ -168,7 +115,7 @@ function CircleReply({
         .map((reply) => (
           <div className="circle-reply" key={reply.id}>
             <Identity post={reply} />
-            <PostContent post={reply} onImage={onImage} />
+            <PostContent post={reply} onImage={onImage} onTopic={onTopic} />
             <div className="circle-counts"><Button appearance="subtle" size="small" disabled={actionBusy || readOnly} onClick={() => onReply(reply)}>回复 {reply.user?.userNick}</Button></div>
           </div>
         ))}
@@ -607,7 +554,7 @@ export default function CircleView({
               <div className="circle-reading">
                 {error && <p className="inline-error" role="alert">{error}</p>}
                 <Identity post={selected} />
-                <PostContent post={selected} onImage={onImage} />
+                <PostContent post={selected} onImage={onImage} onTopic={(value) => { setSelected(null); setTopic(value); }} />
                 <div className="circle-post-actions">
                   <Button appearance="subtle" icon={<ThumbLikeRegular />} aria-pressed={selected.voteStatus === 1} disabled={actionBusy || readOnly || detailLoading} onClick={() => void interact("vote-post", selected)}>{selected.voteStatus === 1 ? "已赞" : "点赞"} {selected.support || 0}</Button>
                   <Button appearance="subtle" icon={<StarRegular />} aria-pressed={selected.starStatus === 1} disabled={actionBusy || readOnly || detailLoading} onClick={() => void interact("favorite", selected)}>{selected.starStatus === 1 ? "已收藏" : "收藏"}</Button>
@@ -656,6 +603,7 @@ export default function CircleView({
                       onVote={(post) => void interact("vote-comment", post)}
                       actionBusy={actionBusy}
                       readOnly={readOnly}
+                      onTopic={(value) => { setSelected(null); setTopic(value); }}
                     />
                   ))}
                 {commentsLoading && (

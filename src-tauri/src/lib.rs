@@ -2,6 +2,7 @@ mod api;
 mod account;
 mod auth;
 mod community;
+mod circle_media;
 mod desktop;
 mod embedded;
 mod error;
@@ -148,9 +149,50 @@ async fn message_data(window: tauri::Webview, state: State<'_, AppState>, kind: 
     state.api.message_data(&kind, id, page, cursor, &stamp).await
 }
 #[tauri::command]
-async fn circle_action(window: tauri::Webview, state: State<'_, AppState>, kind: String, id: u64, reply: u64, topic: u64, body: String, enabled: bool) -> Result<Value> {
+async fn circle_action(window: tauri::Webview, state: State<'_, AppState>, kind: String, id: u64, reply: u64, topic: u64, body: String, enabled: bool, compose: Option<circle_media::CircleCompose>) -> Result<Value> {
     local(&window)?;
-    state.api.circle_action(&kind, id, reply, topic, &body, enabled).await
+    if let Some(compose) = compose {
+        state.api.circle_action_rich(&kind, id, reply, topic, &body, enabled, Some(&compose)).await
+    } else {
+        state.api.circle_action(&kind, id, reply, topic, &body, enabled).await
+    }
+}
+
+#[tauri::command]
+fn import_circle_image(window: tauri::Webview, state: State<'_, AppState>, request: tauri::ipc::Request<'_>) -> Result<circle_media::CircleImage> {
+    local(&window)?;
+    let account = request.headers().get("x-ithome-account").and_then(|value| value.to_str().ok()).and_then(|value| value.parse().ok())
+        .ok_or_else(|| AppError::new("validation", "图片缺少账号信息"))?;
+    match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) => state.api.import_circle_image(bytes, account),
+        _ => Err(AppError::new("validation", "图片数据格式无效")),
+    }
+}
+
+#[tauri::command]
+async fn import_circle_file(window: tauri::Webview, state: State<'_, AppState>, path: String, account: u64) -> Result<circle_media::CircleImage> {
+    local(&window)?;
+    let api = state.api.clone();
+    tokio::task::spawn_blocking(move || {
+        if std::fs::metadata(&path).map_err(AppError::storage)?.len() > 20 * 1024 * 1024 {
+            return Err(AppError::new("validation", "图片超过客户端单张 20 MB 上限"));
+        }
+        api.import_circle_image(&std::fs::read(path).map_err(AppError::storage)?, account)
+    }).await.map_err(AppError::storage)?
+}
+
+#[tauri::command]
+async fn circle_image_data(window: tauri::Webview, state: State<'_, AppState>, id: String, account: u64) -> Result<tauri::ipc::Response> {
+    local(&window)?;
+    let api = state.api.clone();
+    let bytes = tokio::task::spawn_blocking(move || api.read_circle_image(account, &id)).await.map_err(AppError::storage)??;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[tauri::command]
+async fn upload_circle_image(window: tauri::Webview, state: State<'_, AppState>, id: String, account: u64) -> Result<Value> {
+    local(&window)?;
+    state.api.upload_circle_image(account, &id).await
 }
 #[tauri::command]
 async fn device_tail(window: tauri::Webview, state: State<'_, AppState>, mode: String) -> Result<Value> {
@@ -500,7 +542,16 @@ async fn clear_data(window: tauri::Webview, state: State<'_, AppState>, kind: St
     tokio::task::spawn_blocking(move || match kind.as_str() {
         "cache" => store.trim_cache(0, true),
         "history" => store.clear_kind("local", "history"),
-        "draft" => { store.clear_kind(&scope, "draft")?; store.clear_kind(&scope, "circle-draft") },
+        "draft" => {
+            store.clear_kind(&scope, "draft")?;
+            store.clear_kind(&scope, "circle-draft")?;
+            store.clear_kind(&scope, "circle-upload")?;
+            if let Some(account) = scope.strip_prefix("user:").filter(|value| value.bytes().all(|ch| ch.is_ascii_digit())) {
+                let attachments = store.root.join("circle-attachments").join(account);
+                if attachments.is_dir() { std::fs::remove_dir_all(attachments).map_err(AppError::storage)?; }
+            }
+            Ok(())
+        },
         _ => Err(AppError::new("validation", "不支持的数据清理类型")),
     })
     .await
@@ -749,6 +800,10 @@ pub fn run() {
             share_article,
             message_data,
             circle_action,
+            import_circle_image,
+            import_circle_file,
+            circle_image_data,
+            upload_circle_image,
             device_tail,
             badge_counts,
             message_read,

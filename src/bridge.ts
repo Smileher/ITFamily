@@ -11,6 +11,8 @@ import type {
 } from "./types";
 import { defaultSettings } from "./types";
 import { articleUrl, enrichCommentSources } from "./domain";
+import type { CircleAttachment } from "./circle-compose";
+import type { CommentElement } from "./types";
 
 export const native = isTauri();
 type Raw = Record<string, unknown>;
@@ -80,9 +82,27 @@ export const backend = {
     if (!native) throw new Error("请在桌面客户端登录后查看消息");
     return invoke("message_data", { kind, id, page, cursor, stamp });
   },
-  async circleAction(kind: "post" | "reply" | "vote-post" | "vote-comment" | "favorite", id: number, reply = 0, topic = 0, body = "", enabled = true): Promise<Record<string, unknown>> {
+  async circleAction(kind: "post" | "reply" | "vote-post" | "vote-comment" | "favorite", id: number, reply = 0, topic = 0, body = "", enabled = true, compose?: { images: CircleAttachment[]; elements: CommentElement[]; bigImage: boolean; account: number }): Promise<Record<string, unknown>> {
     if (!native) throw new Error("请在桌面客户端登录后操作");
-    return invoke("circle_action", { kind, id, reply, topic, body, enabled });
+    return invoke("circle_action", { kind, id, reply, topic, body, enabled, compose: compose ?? null });
+  },
+  async importCircleImage(file: File, account: number): Promise<CircleAttachment> {
+    if (!native) throw new Error("请在桌面客户端添加图片");
+    if (!file.size || file.size > 20 * 1024 * 1024) throw new Error("图片为空或超过客户端单张 20 MB 上限");
+    return invoke("import_circle_image", new Uint8Array(await file.arrayBuffer()), { headers: { "x-ithome-account": String(account) } });
+  },
+  async importCircleFile(path: string, account: number): Promise<CircleAttachment> {
+    if (!native) throw new Error("请在桌面客户端添加图片");
+    return invoke("import_circle_file", { path, account });
+  },
+  async circleImageData(id: string, mime: string, account: number): Promise<string> {
+    if (!native) throw new Error("请在桌面客户端读取草稿图片");
+    const bytes = await invoke<ArrayBuffer>("circle_image_data", { id, account });
+    return URL.createObjectURL(new Blob([bytes], { type: mime }));
+  },
+  async uploadCircleImage(id: string, account: number): Promise<void> {
+    if (!native) throw new Error("请在桌面客户端上传图片");
+    await invoke("upload_circle_image", { id, account });
   },
   async deviceTail(mode: Settings["deviceTailMode"] = "official"): Promise<{ official: { deviceName?: string }; detectedModel?: string; submittedDevice?: string }> {
     if (!native) throw new Error("请在桌面客户端读取官方机型小尾巴");

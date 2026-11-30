@@ -64,6 +64,11 @@ export interface CommentElement {
   content?: string;
   src?: string;
   link?: string;
+  thumbSrc?: string;
+  originSrc?: string;
+  width?: number;
+  height?: number;
+  topicId?: number;
 }
 export interface OfficialComment {
   id: number;
@@ -132,7 +137,7 @@ export interface CirclePost {
   location?: string;
   deviceTailModel?: DeviceTail;
   contents: CommentElement[];
-  pictures?: { src: string; thumbSrc?: string; originSrc?: string }[];
+  pictures?: { src: string; thumbSrc?: string; originSrc?: string; alt?: string; width?: number; height?: number }[];
   videos?: { src?: string; url?: string }[];
   topics?: CircleTopic[];
   support: number;
