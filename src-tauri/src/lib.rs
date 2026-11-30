@@ -603,6 +603,63 @@ fn open_external(window: tauri::Webview, app: AppHandle, url: String) -> Result<
         .map_err(AppError::storage)
 }
 
+fn is_article_video(url: &Url) -> bool {
+    match (url.host_str(), url.path()) {
+        (Some("player.bilibili.com"), "/player.html") => true,
+        (Some("weibo.com"), path) => path.strip_prefix("/tv/show/1034:").is_some_and(|id| {
+            !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit())
+        }),
+        _ => false,
+    }
+}
+
+#[tauri::command]
+async fn open_article_video(window: tauri::Webview, app: AppHandle, url: String) -> Result<()> {
+    local(&window)?;
+    let video = Url::parse(&url).map_err(AppError::storage)?;
+    if !is_article_video(&video) || video.scheme() != "https" || video.port().is_some()
+        || !video.username().is_empty() || video.password().is_some()
+    {
+        return open_external(window, app, url);
+    }
+
+    // Serialize clicks so there is only one playback window.
+    static PLAYBACK_GATE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _gate = PLAYBACK_GATE.lock().await;
+    if let Some(player) = app.get_webview_window("article-video") {
+        if player.url().map_err(AppError::storage)? != video {
+            player.navigate(video).map_err(AppError::storage)?;
+        }
+        player.unminimize().map_err(AppError::storage)?;
+        return player.set_focus().map_err(AppError::storage);
+    }
+
+    let owner = app.get_webview_window("main")
+        .ok_or_else(|| AppError::new("page", "主窗口已关闭"))?;
+    let data_directory = app.path().app_local_data_dir().map_err(AppError::storage)?.join("video-webview");
+    let player = WebviewWindowBuilder::new(&app, "article-video", WebviewUrl::External(video))
+        .title("视频播放 · IT之家第三方客户端")
+        .inner_size(960.0, 600.0)
+        .min_inner_size(360.0, 320.0)
+        .parent(&owner).map_err(AppError::storage)?
+        .center()
+        .data_directory(data_directory)
+        .incognito(true)
+        .devtools(false)
+        .initialization_script(include_str!("window-shortcuts.js"))
+        .on_navigation(|url| {
+            // Anonymous Weibo playback can redirect through both visitor endpoints.
+            let visitor = url.path() == "/visitor/visitor"
+                && matches!(url.host_str(), Some("passport.weibo.com" | "login.sina.com.cn"));
+            url.scheme() == "https" && url.port().is_none()
+                && url.username().is_empty() && url.password().is_none()
+                && (is_article_video(url) || visitor)
+        })
+        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+        .build().map_err(AppError::storage)?;
+    restrict_webview(player.as_ref()).map_err(AppError::storage)
+}
+
 #[tauri::command]
 async fn open_official(
     window: tauri::Webview,
@@ -837,6 +894,7 @@ pub fn run() {
             cache_image,
             save_image,
             open_external,
+            open_article_video,
             open_official,
             sync_login,
             logout

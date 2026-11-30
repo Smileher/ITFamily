@@ -439,6 +439,31 @@ img {
 .article-body a:hover {
   text-decoration: underline;
 }
+.article-body .article-video-link {
+  display: inline-grid;
+  place-items: center;
+  max-width: 100%;
+}
+.article-body .article-video-link:has(img) {
+  display: grid;
+}
+.article-body .article-video-link > * {
+  grid-area: 1 / 1;
+}
+.article-body .article-video-link img {
+  cursor: pointer;
+}
+.article-body .article-video-label {
+  z-index: 1;
+  padding: 6px 14px;
+  border-radius: 20px;
+  background: #171717e6;
+  color: #fff;
+  font-size: 0.9rem;
+}
+.article-body .article-video-label::before {
+  content: "▶ ";
+}
 .article-body h2,
 .article-body h3 {
   line-height: 1.55;

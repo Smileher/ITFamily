@@ -1,12 +1,23 @@
 import { useEffect, useMemo, useRef } from "react";
 import DOMPurify from "dompurify";
-import { backend } from "../bridge";
+import { backend, native } from "../bridge";
 import { loadDisplayImage, releaseDisplayImage } from "./CachedImage";
 import { imagePreview } from "../image-url";
 import { articleId, errorText } from "../domain";
 
 export function sanitizeArticle(html: string): string {
-  return DOMPurify.sanitize(html, {
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  // Keep the source site's playback entry without embedding a remote frame.
+  template.content.querySelectorAll<HTMLIFrameElement>("iframe.ithome_video.bilibili[src]").forEach((frame) => {
+    const src = frame.getAttribute("src") || "";
+    const link = document.createElement("a");
+    link.href = src.startsWith("//") ? `https:${src}` : src;
+    if (link.origin !== "https://player.bilibili.com" || link.pathname !== "/player.html" || link.username || link.password) return;
+    link.className = "ithome_super_player";
+    frame.replaceWith(link);
+  });
+  template.innerHTML = DOMPurify.sanitize(template.innerHTML, {
     ALLOWED_TAGS: [
       "p",
       "div",
@@ -50,6 +61,7 @@ export function sanitizeArticle(html: string): string {
     ],
     ALLOWED_ATTR: [
       "href",
+      "class",
       "src",
       "alt",
       "title",
@@ -67,6 +79,24 @@ export function sanitizeArticle(html: string): string {
     FORBID_ATTR: ["style", "onerror", "onclick"],
     ALLOW_UNKNOWN_PROTOCOLS: false,
   });
+  template.content.querySelectorAll("[class]").forEach((element) => {
+    const isPlayer = element.matches("a.ithome_super_player[href]");
+    element.removeAttribute("class");
+    if (!isPlayer) return;
+    const link = element as HTMLAnchorElement;
+    const href = link.getAttribute("href") || "";
+    if (!/^(https:)?\/\//i.test(href)) return;
+    const url = document.createElement("a");
+    url.href = href.startsWith("//") ? `https:${href}` : href;
+    if (url.protocol !== "https:" || url.username || url.password) return;
+    link.href = url.href;
+    link.className = "article-video-link";
+    const label = document.createElement("span");
+    label.className = "article-video-label";
+    label.textContent = native ? "播放视频" : "在浏览器播放视频";
+    link.append(label);
+  });
+  return template.innerHTML;
 }
 export default function ArticleBody({
   html,
@@ -105,7 +135,10 @@ export default function ArticleBody({
       image.removeAttribute("height");
     });
     template.content.querySelectorAll("source").forEach((source) => source.removeAttribute("srcset"));
-    template.content.querySelectorAll("video,audio").forEach((media) => media.setAttribute("preload", "none"));
+    template.content.querySelectorAll<HTMLMediaElement>("video,audio").forEach((media) => {
+      media.controls = true;
+      media.preload = "none";
+    });
     return template.innerHTML;
   }, [html]);
   useEffect(() => {
@@ -195,7 +228,9 @@ export default function ArticleBody({
       dangerouslySetInnerHTML={{ __html: clean }}
       onClick={(event) => {
         const element = event.target as HTMLElement;
-        const image = element.closest("img");
+        const anchor = element.closest("a");
+        const isPlayer = anchor?.classList.contains("article-video-link");
+        const image = isPlayer ? null : element.closest("img");
         if (image) {
           event.preventDefault();
           if (image.dataset.imageState === "error") { retries.current.get(image)?.(); return; }
@@ -203,19 +238,17 @@ export default function ArticleBody({
           if (url) onImage(url, image.src);
           return;
         }
-        const anchor = element.closest("a");
         if (!anchor) return;
         event.preventDefault();
         const url = anchor.getAttribute("href");
         if (!url) return;
-        const id = articleId(url);
+        const id = isPlayer ? null : articleId(url);
         if (id) onArticle(id);
         else {
           try {
             const resolved = new URL(url, "https://www.ithome.com/").href;
-            void backend
-              .external(resolved)
-              .catch((error) => onError(errorText(error)));
+            const opened = isPlayer ? backend.playArticleVideo(resolved) : backend.external(resolved);
+            void opened.catch((error) => onError(errorText(error)));
           } catch {
             onError("链接地址无效");
           }

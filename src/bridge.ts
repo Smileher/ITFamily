@@ -412,6 +412,10 @@ export const backend = {
   async logout(): Promise<void> {
     if (native) return invoke("logout");
   },
+  async playArticleVideo(url: string): Promise<void> {
+    if (native) return invoke("open_article_video", { url });
+    return this.external(url);
+  },
   async external(url: string): Promise<void> {
     const parsed = new URL(url);
     if (!["http:", "https:"].includes(parsed.protocol))
