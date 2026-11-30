@@ -139,6 +139,8 @@ try {
   await page.route("**/__news/json/newslist/**", (route) =>
     route.fulfill({ json: news }),
   );
+  const weiboVideo = "https://weibo.com/tv/show/1034:5369083143848012?mid=5369084624503678";
+  const bilibiliVideo = "https://player.bilibili.com/player.html?bvid=BV1ady6zAEtp&autoplay=0&page=1";
   await page.route("**/__news/json/newscontent/*", (route) => {
     const id = Number(
       new URL(route.request().url()).pathname.split("/").at(-1),
@@ -149,8 +151,14 @@ try {
       json: {
         ...value,
         success: true,
-        detail:
+        detail: [
           '<p>受控测试正文</p><script>window.badScriptRan=true</script><img src="javascript:alert(1)"><img src="https://img.ithome.com/news/uploaded/test-fallback.png" alt="原图回退验证">',
+          `<a class="ithome_super_player" href="${weiboVideo}"><img src="https://img.ithome.com/test/comment-image.png" alt="视频封面"></a>`,
+          `<iframe class="ithome_video bilibili" src="${bilibiliVideo.replaceAll("&", "&amp;")}"></iframe>`,
+          '<iframe class="ithome_video bilibili" src="https://player.bilibili.com.example.com/player.html"></iframe>',
+          '<a class="ithome_super_player" href="javascript:alert(1)">无效视频</a>',
+          '<span class="article-video-link">普通文本</span><video></video>',
+        ].join(""),
         newsauthor: "测试作者",
         newssource: "测试来源",
       },
@@ -217,9 +225,22 @@ try {
   await page.locator(".reader").waitFor();
   assert.equal(await page.evaluate(() => window.badScriptRan), undefined);
   assert.equal(await page.locator(".article-body script").count(), 0);
+  assert.equal(await page.locator(".article-body iframe").count(), 0);
+  assert.equal(await page.locator(".article-body .article-video-link").count(), 2);
+  assert.equal(await page.locator(".article-body video").evaluate((video) => video.controls && video.preload === "none"), true);
   await page.locator('.article-body img[alt="原图回退验证"]').scrollIntoViewIfNeeded();
   await page.waitForFunction(() => document.querySelector('.article-body img[alt="原图回退验证"]')?.dataset.imageState === "ready");
   assert.ok(failedThumbnails > 0, "A failed CDN thumbnail must fall back to the original image");
+  await page.evaluate(() => {
+    window.openedVideoUrls = [];
+    window.open = (url) => { window.openedVideoUrls.push(url); };
+  });
+  const videoCover = page.locator('.article-body img[alt="视频封面"]');
+  await videoCover.scrollIntoViewIfNeeded();
+  await videoCover.click({ position: { x: 10, y: 10 } });
+  await page.locator('.article-body a[href^="https://player.bilibili.com/"]').getByText("在浏览器播放视频").click();
+  assert.deepEqual(await page.evaluate(() => window.openedVideoUrls), [weiboVideo, bilibiliVideo]);
+  assert.equal(await page.locator(".image-dialog").count(), 0);
   assert.equal(await page.getByRole("button", { name: "本机收藏", exact: true }).count(), 0);
   assert.equal(
     await page.locator(".comment-device-tail").first().innerText(),
@@ -244,6 +265,7 @@ try {
     localFavoriteRemoved: "pass",
     settings: "pass",
     htmlSanitization: "pass",
+    articleVideo: "pass",
     loginGate: "pass",
     commentImage: "pass",
   };
