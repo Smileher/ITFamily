@@ -1046,11 +1046,25 @@
   .compose-dialog textarea { min-height: clamp(78px, 22vh, 140px); }
 }
 @media (min-width: 601px) and (max-width: 850px) {
+  /* Keep the compact rail inside its grid column between desktop and phone layouts. */
+  .app .sidebar nav > button, .app .sidebar-bottom > button { min-width: 0; width: 100%; padding-inline: 2px; flex-direction: column; gap: 4px; }
+  .app .sidebar nav > button { min-height: 54px; font-size: 11px; }
+  .app .sidebar nav > button > span { font-size: 24px; }
+  .app .sidebar-bottom > button { min-height: 54px; font-size: 11px; }
+  .app .sidebar-bottom > button:first-child > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app .sidebar-bottom > button:first-child > span.mobile-my-icon { display: none; }
+  .app .sidebar .nav-label, .app .sidebar .nav-active::before { display: none; }
   .app .account-layout { grid-template-columns: 152px minmax(0, 1fr); }
   .app .account-menu > button { gap: 8px; }
 }
 @media (max-width: 600px) {
   .app .sidebar-bottom .profile-nav-mobile-active { background: var(--accent-soft); color: var(--accent); border-radius: 20px; }
+  /* Reading actions use the bottom slot; returning to the list restores main navigation. */
+  .app.has-article:has(.reader) .sidebar { display: none; }
+  .app .article-toolbar { bottom: 0; min-height: 48px; padding: 6px 10px max(6px, env(safe-area-inset-bottom)); gap: 2px; }
+  .app .article-toolbar button { min-width: 32px; padding-inline: 4px; flex-shrink: 0; }
+  .app .article-toolbar .back-to-list { min-width: 0; font-size: 12px; }
+  .app .reader { padding-bottom: 72px; }
   .app .settings-page, .app .account-page { padding: 10px 12px 82px; }
   .app .settings-page .page-heading { padding-bottom: 5px; margin-bottom: 8px; }
   .app .settings-page .page-heading h1, .app .account-header h1 { font-size: 19px; }

@@ -289,6 +289,40 @@ try {
   );
   await fixture.goto(base);
   await fixture.locator(".comment-thread").first().waitFor();
+  // Resizing through the rail/mobile breakpoints must keep controls in their own area.
+  for (const width of [601, 690, 785, 850, 851, 1000]) {
+    await fixture.setViewportSize({ width, height: 860 });
+    const rail = await fixture.locator(".sidebar").boundingBox();
+    for (const button of await fixture.locator(".sidebar button:visible").all()) {
+      const box = await button.boundingBox();
+      assert.ok(box.x >= rail.x && box.x + box.width <= rail.x + rail.width + 1,
+        `responsiveRailContainment: navigation button must fit the rail at ${width}px`);
+    }
+    const reader = await fixture.locator(".detail-pane").boundingBox();
+    assert.ok(reader.x >= rail.x + rail.width - 1,
+      `responsiveRailContainment: reader must not overlap navigation at ${width}px`);
+    if (width === 785) await fixture.screenshot({ path: "test-results/responsive-rail-fixture.png" });
+  }
+  for (const width of [320, 375, 600]) {
+    await fixture.setViewportSize({ width, height: 860 });
+    assert.equal(await fixture.locator(".sidebar").isVisible(), false,
+      "mobileReadingSingleToolbar: reading shows one bottom bar");
+    const toolbar = await fixture.locator(".article-toolbar").boundingBox();
+    assert.ok(Math.abs(toolbar.y + toolbar.height - 860) <= 1,
+      "mobileReadingSingleToolbar: toolbar sits at the viewport bottom");
+    for (const button of await fixture.locator(".article-toolbar button").all()) {
+      const box = await button.boundingBox();
+      assert.ok(box.x >= 0 && box.x + box.width <= width,
+        `mobileReadingSingleToolbar: every action fits at ${width}px`);
+    }
+    if (width === 375) await fixture.screenshot({ path: "test-results/mobile-reading-toolbar-fixture.png" });
+  }
+  await fixture.getByRole("button", { name: "返回列表", exact: true }).click();
+  assert.equal(await fixture.locator(".sidebar").isVisible(), true,
+    "mobileReadingSingleToolbar: returning to the list restores navigation");
+  await fixture.locator(".news-row").first().click();
+  await fixture.locator(".comment-thread").first().waitFor();
+  await fixture.setViewportSize({ width: 1280, height: 860 });
   assert.equal(
     await fixture.locator(".comment-thread:not(.nested)").count(),
     2,
@@ -639,6 +673,8 @@ try {
     circleCommentActionsCompact: "pass",
     circleTopicsFullRow: "pass",
     sidebarSingleSelection: "pass",
+    responsiveRailContainment: "pass",
+    mobileReadingSingleToolbar: "pass",
   };
   await fixture.close();
 
