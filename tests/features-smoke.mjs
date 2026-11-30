@@ -219,7 +219,7 @@ try {
               { type: 0, content: "图片后面的正文" },
               { type: 3, content: "#真实协议测试话题#", topicId: 4030 },
             ], pictures: [{ src: "https://qimg.ithome.com/newfiles/circle-render.png", alt: "账号 小尾巴设置" }], support: 2, voteStatus: 0, starStatus: 0, commentCount: 1, createTime: "2026-11-24T12:00:00" };
-            const data = args.kind === "detail" ? post : args.kind === "comments" ? { list: [{ ...post, id: 78, floorStr: "1楼", contents: [{ type: 0, content: "圈子评论测试" }] }], total: 1 } : { list: [{ feedType: 7, feedContent: { data: [{ id: 4030, name: "真实协议测试话题" }] } }, { feedType: 2, feedContent: post }], leftCount: 0 };
+            const data = args.kind === "detail" ? post : args.kind === "comments" ? { list: [{ ...post, id: 78, floorStr: "1楼", contents: [{ type: 0, content: "圈子评论测试" }] }], total: 1 } : { list: [{ feedType: 7, feedContent: { data: Array.from({ length: 10 }, (_, index) => ({ id: 4030 + index, name: index ? `布局测试话题 ${index + 1}` : "真实协议测试话题", logo: "https://qimg.ithome.com/newfiles/circle-render.png" })) } }, { feedType: 2, feedContent: post }], leftCount: 0 };
             return { data, stale: false, savedAt: Date.now() / 1000 };
           }
           if (command === "circle_action") {
@@ -421,8 +421,27 @@ try {
   await fixture.screenshot({ path: "test-results/messages-mobile-fixture.png" });
   await fixture.setViewportSize({ width: 1280, height: 860 });
   await fixture.getByRole("button", { name: "圈子", exact: true }).click();
+  await fixture.locator(".circle-topics").waitFor();
+  const topicsBeforeOpen = await fixture.locator(".circle-topics").boundingBox();
   await fixture.locator(".circle-open").first().click();
   await fixture.getByRole("button", { name: "写评论", exact: true }).waitFor();
+  const topicsAfterOpen = await fixture.locator(".circle-topics").boundingBox();
+  assert.ok(Math.abs(topicsAfterOpen.width - topicsBeforeOpen.width) <= 1,
+    "circleTopicsFullRow: opening a post must retain the full topic row");
+  const circleDetail = await fixture.locator(".circle-detail").boundingBox();
+  assert.ok(topicsAfterOpen.y + topicsAfterOpen.height <= circleDetail.y,
+    "circleTopicsFullRow: topics sit above both list and detail");
+  const commentActions = fixture.locator(".circle-comment > .circle-counts").first();
+  await commentActions.waitFor();
+  const likeBox = await commentActions.locator("button").nth(0).boundingBox();
+  const replyBox = await commentActions.locator("button").nth(1).boundingBox();
+  assert.ok(replyBox.x - likeBox.x - likeBox.width <= 12 && likeBox.width < 64,
+    "circleCommentActionsCompact: like and reply use compact adjacent buttons");
+  await fixture.screenshot({ path: "test-results/circle-layout-fixture.png" });
+  await fixture.setViewportSize({ width: 375, height: 860 });
+  assert.equal(await fixture.locator(".circle-topics").isVisible(), false,
+    "circleTopicsFullRow: narrow detail retains its reading space");
+  await fixture.setViewportSize({ width: 1280, height: 860 });
   const articleImage = fixture.locator(".circle-reading .circle-article-image");
   assert.equal(await articleImage.count(), 1, "Inline images must not repeat in the picture grid");
   assert.equal(await articleImage.locator("figcaption").innerText(), "账号 小尾巴设置");
@@ -610,6 +629,8 @@ try {
     circleImageImportPasteReorderAndDraftRestore: "pass",
     circleImageUploadFailureBlocksPublishAndRetainsDraft: "pass",
     circleRichPublishPayloadAndDraftCleanup: "pass",
+    circleCommentActionsCompact: "pass",
+    circleTopicsFullRow: "pass",
   };
   await fixture.close();
 

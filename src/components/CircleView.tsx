@@ -395,47 +395,49 @@ export default function CircleView({
           onClick={() => void load(false, true)}
         />
       </header>
+      <div className={`circle-overview ${selected ? "has-selection" : ""}`}>
+        <div className="channel-tabs" role="tablist" aria-label="圈子分类">
+          {(["latest", "recommend"] as const).map((id) => (
+            <button
+              key={id}
+              role="tab"
+              aria-selected={!topic && tab === id}
+              onClick={() => {
+                setTopic(null);
+                setTab(id);
+                setMenu(id === "latest" ? 2000000002 : 2000000012);
+              }}
+            >
+              {id === "latest" ? "最新" : "推荐"}
+            </button>
+          ))}
+          {topic && (
+            <button role="tab" aria-selected onClick={() => setTopic(null)}>
+              {topic.name} ×
+            </button>
+          )}
+        </div>
+        {!topic && !!topics.length && (
+          <section className="circle-topics" aria-label="热门话题">
+            <h2>热门话题</h2>
+            <div>
+              {topics.map((item) => (
+                <button key={item.id} onClick={() => setTopic(item)}>
+                  {item.logo && <CachedImage src={item.logo} alt="" />}
+                  <span>{item.name}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
       <div className="circle-layout">
         <div className={`circle-feed ${selected ? "has-selection" : ""}`}>
-          <div className="channel-tabs" role="tablist" aria-label="圈子分类">
-            {(["latest", "recommend"] as const).map((id) => (
-              <button
-                key={id}
-                role="tab"
-                aria-selected={!topic && tab === id}
-                onClick={() => {
-                  setTopic(null);
-                  setTab(id);
-                  setMenu(id === "latest" ? 2000000002 : 2000000012);
-                }}
-              >
-                {id === "latest" ? "最新" : "推荐"}
-              </button>
-            ))}
-            {topic && (
-              <button role="tab" aria-selected onClick={() => setTopic(null)}>
-                {topic.name} ×
-              </button>
-            )}
-          </div>
           <div className="circle-feed-scroll" onScroll={({ currentTarget }) => {
             if (!more || loading || error) return;
             const { scrollHeight, clientHeight, scrollTop } = currentTarget;
             if (scrollHeight - clientHeight - scrollTop <= 2) void load(true);
           }}>
-            {!topic && !!topics.length && (
-              <section className="circle-topics" aria-label="热门话题">
-                <h2>热门话题</h2>
-                <div>
-                  {topics.map((item) => (
-                    <button key={item.id} onClick={() => setTopic(item)}>
-                      {item.logo && <CachedImage src={item.logo} alt="" />}
-                      <span>{item.name}</span>
-                    </button>
-                  ))}
-                </div>
-              </section>
-            )}
             {!topic && (
               <div className="circle-sort">
                 {menus.map(([id, name]) => (
