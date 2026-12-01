@@ -31,9 +31,9 @@ fn xml_text(value: &str) -> String {
         '&' => "&amp;".into(), '<' => "&lt;".into(), '>' => "&gt;".into(), '"' => "&quot;".into(), '\'' => "&apos;".into(), _ => c.to_string(),
     }).collect()
 }
-fn toast_xml(title: &str, body: &str, image: Option<&str>, target: &str) -> String {
+fn toast_xml(title: &str, body: &str, image: Option<&str>, target: &str, logo: &str) -> String {
     let image = image.map(|path| format!("<image placement=\"hero\" src=\"{}\"/>", xml_text(path))).unwrap_or_default();
-    format!("<toast launch=\"{}\"><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text>{image}</binding></visual></toast>", xml_text(target), xml_text(title), xml_text(body))
+    format!("<toast launch=\"{}\"><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text><image placement=\"appLogoOverride\" src=\"{}\"/>{image}</binding></visual></toast>", xml_text(target), xml_text(title), xml_text(body), xml_text(logo))
 }
 
 #[cfg(windows)]
@@ -42,13 +42,22 @@ pub fn show_notice(app: &tauri::AppHandle, title: &str, body: &str, image: Optio
     use windows::{core::{w, HSTRING, IInspectable}, Data::Xml::Dom::XmlDocument, Foundation::TypedEventHandler,
         UI::Notifications::{NotificationSetting, ToastNotification, ToastNotificationManager},
         Win32::{System::Registry::{RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ}, UI::Shell::SetCurrentProcessExplicitAppUserModelID}};
+    // Keep the icon outside the disposable image cache so Windows can read it later.
+    let directory = app.path().app_local_data_dir().map_err(AppError::storage)?;
+    std::fs::create_dir_all(&directory).map_err(AppError::storage)?;
+    let logo = directory.join("notification-logo.png");
+    let bytes = include_bytes!("../icons/128x128.png");
+    if std::fs::read(&logo).ok().as_deref() != Some(bytes.as_slice()) {
+        std::fs::write(&logo, bytes).map_err(AppError::storage)?;
+    }
+    let logo_uri = url::Url::from_file_path(&logo).map_err(|_| AppError::new("notification", "通知图标路径无效"))?;
     let notifier = if option_env!("ITHOME_STORE_BUILD") == Some("1") {
         ToastNotificationManager::CreateToastNotifier()
     } else {
         (|| -> windows::core::Result<_> {
         // Register only our own identity; never borrow IT Home's Store identity.
         let name: Vec<u16> = "IT之家第三方客户端\0".encode_utf16().collect();
-        let icon: Vec<u16> = std::env::current_exe().map_err(|_| windows::core::Error::new(windows::core::HRESULT(0x80004005u32 as i32), "无法定位本应用图标"))?.as_os_str().to_string_lossy().encode_utf16().chain(Some(0)).collect();
+        let icon: Vec<u16> = logo.as_os_str().to_string_lossy().encode_utf16().chain(Some(0)).collect();
         unsafe {
             RegSetKeyValueW(HKEY_CURRENT_USER, w!("Software\\Classes\\AppUserModelId\\com.smileher.ithomedesktop"), w!("DisplayName"), REG_SZ.0, Some(name.as_ptr().cast()), (name.len()*2) as u32).ok()?;
             RegSetKeyValueW(HKEY_CURRENT_USER, w!("Software\\Classes\\AppUserModelId\\com.smileher.ithomedesktop"), w!("IconUri"), REG_SZ.0, Some(icon.as_ptr().cast()), (icon.len()*2) as u32).ok()?;
@@ -66,7 +75,7 @@ pub fn show_notice(app: &tauri::AppHandle, title: &str, body: &str, image: Optio
         Err(error) => return Err(AppError::new("notification", format!("读取 Windows 通知权限失败：{error}"))),
     }
     let document = XmlDocument::new().map_err(|e| AppError::new("notification", format!("初始化通知内容失败：{e}")))?;
-    document.LoadXml(&HSTRING::from(toast_xml(title, body, image, target))).map_err(AppError::storage)?;
+    document.LoadXml(&HSTRING::from(toast_xml(title, body, image, target, logo_uri.as_str()))).map_err(AppError::storage)?;
     let toast = ToastNotification::CreateToastNotification(&document).map_err(|e| AppError::new("notification", format!("创建通知失败：{e}")))?;
     let handle = app.clone();
     let target = target.to_owned();
@@ -116,10 +125,11 @@ pub fn share_article(_: &tauri::Window, _: String, _: String) -> Result<()> {
 mod tests {
     #[test]
     fn toast_content_cannot_inject_markup_or_activation() {
-        let value = super::toast_xml("A&B<标题>", "<script>bad</script>", Some("file:///C:/a&b.png"), "news:1\"bad");
+        let value = super::toast_xml("A&B<标题>", "<script>bad</script>", Some("file:///C:/a&b.png"), "news:1\"bad", "file:///C:/logo&app.png");
         assert!(value.contains("A&amp;B&lt;标题&gt;"));
         assert!(!value.contains("<script>"));
         assert!(value.contains("news:1&quot;bad"));
         assert!(value.contains("placement=\"hero\""));
+        assert!(value.contains("placement=\"appLogoOverride\" src=\"file:///C:/logo&amp;app.png\""));
     }
 }
