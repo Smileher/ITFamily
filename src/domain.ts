@@ -92,5 +92,9 @@ export function bytesLabel(bytes: number): string {
     : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 export function cursorFor(items: NewsItem[]): string | null {
-  return items.filter((item) => !item.pinned).at(-1)?.orderDate || null;
+  const date = items.filter((item) => !item.pinned).at(-1)?.orderDate;
+  if (!date) return null;
+  // The official mobile feed sends Unix milliseconds; zone-less dates use Beijing time.
+  const timestamp = Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(date) ? date : `${date}+08:00`);
+  return Number.isFinite(timestamp) ? String(timestamp) : null;
 }

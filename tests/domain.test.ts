@@ -42,8 +42,8 @@ test("pagination preserves server ordering, deduplicates IDs and keeps the actua
     values.map((v) => v.id),
     [3, 2, 1],
   );
-  assert.equal(cursorFor(values), "2026-11-22T09:00:00");
-  assert.equal(cursorFor([...values, { ...item(4), pinned: true }]), "2026-11-22T09:00:00");
+  assert.equal(cursorFor(values), String(Date.parse("2026-11-22T09:00:00+08:00")));
+  assert.equal(cursorFor([...values, { ...item(4), pinned: true }]), cursorFor(values));
   assert.equal(
     mergeNews(
       [],
@@ -51,6 +51,16 @@ test("pagination preserves server ordering, deduplicates IDs and keeps the actua
     ).length,
     500,
   );
+});
+test("news cursor uses Beijing milliseconds across offsets and excludes pinned entries", () => {
+  const timestamp = "1796087763040";
+  for (const date of ["2026-12-01T09:16:03.04", "2026-12-01T09:16:03.040+08:00", "2026-12-01T01:16:03.040Z"]) {
+    assert.equal(cursorFor([item(1, date), { ...item(2), pinned: true }]), timestamp);
+  }
+  assert.equal(cursorFor([]), null);
+  assert.equal(cursorFor([{ ...item(1), pinned: true }]), null);
+  assert.equal(cursorFor([item(1, "")]), null);
+  assert.equal(cursorFor([item(1, "invalid date")]), null);
 });
 test("comment refresh updates known rows without duplicate floors", () => {
   const before = { id: 1, support: 2 } as OfficialComment;
