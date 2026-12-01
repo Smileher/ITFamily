@@ -1,6 +1,6 @@
 [package]
 name = "ithome-desktop"
-version = "0.1.7"
+version = "0.1.9"
 description = "Unofficial IT Home desktop client"
 authors = ["Smileher"]
 edition = "2021"

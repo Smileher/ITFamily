@@ -42,7 +42,7 @@ try {
   <Identity Name="$safeIdentity" Publisher="$safePublisher" Version="$version" ProcessorArchitecture="$($target.Architecture)"/>
   <Properties><DisplayName>IT之家第三方客户端（非官方）</DisplayName><PublisherDisplayName>Smileher</PublisherDisplayName><Description>第三方科技资讯阅读客户端，与 IT之家官方无隶属关系。</Description><Logo>Assets\StoreLogo.png</Logo></Properties>
   <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0"/></Dependencies>
-  <Resources><Resource Language="zh-CN"/><Resource Language="en-US"/></Resources>
+  <Resources><Resource Language="zh-CN"/></Resources>
   <Applications><Application Id="ITHomeDesktop" Executable="ITHomeDesktop.exe" EntryPoint="Windows.FullTrustApplication"><uap:VisualElements DisplayName="IT之家第三方客户端（非官方）" Description="第三方科技资讯阅读客户端" BackgroundColor="transparent" Square44x44Logo="Assets\Square44x44Logo.png" Square150x150Logo="Assets\Square150x150Logo.png"/></Application></Applications>
   <Capabilities><Capability Name="internetClient"/><rescap:Capability Name="runFullTrust"/></Capabilities>
 </Package>

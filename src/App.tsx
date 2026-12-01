@@ -98,7 +98,7 @@ export default function App() {
   const [profile, setProfile] = useState<Profile>({ id: 0, nick: "" });
   const [channel, setChannel] = useState("news");
   const [buildChannel, setBuildChannel] = useState("standalone");
-  const [version, setVersion] = useState("0.1.7");
+  const [version, setVersion] = useState("0.1.9");
   const [view, setView] = useState<View>("news");
   const [accountTab, setAccountTab] = useState<AccountTab>("home");
   const [userTargets, setUserTargets] = useState<({ id: number; name: string } | null)[]>([null]);
