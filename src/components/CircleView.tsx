@@ -100,10 +100,15 @@ function CircleReply({
     }
   }
   return (
-    <div className="circle-comment">
+    <div className="circle-comment" data-circle-comment-id={post.id}>
       <Identity post={post} />
       {post.replyUser && (
-        <div className="reply-to">回复 {post.replyUser.userNick}</div>
+        <div className="reply-to">回复 <button type="button" className="reply-user" aria-label={`查看${post.replyUser.userNick}的个人主页`}
+          onClick={() => {
+            const { id, userNick: name } = post.replyUser!;
+            if (!Number.isSafeInteger(id) || id <= 0) { setError("该回复对象暂无可用的用户资料，可能已注销或被屏蔽。"); return; }
+            window.dispatchEvent(new CustomEvent("ithome-user", { detail: { id, name } }));
+          }}>{post.replyUser.userNick}</button></div>
       )}
       <PostContent post={post} onImage={onImage} onTopic={onTopic} />
       <div className="circle-counts muted tiny">
@@ -113,8 +118,14 @@ function CircleReply({
       {replies
         .filter((reply) => !blockedIds.has(reply.user?.id))
         .map((reply) => (
-          <div className="circle-reply" key={reply.id}>
+          <div className="circle-reply" key={reply.id} data-circle-comment-id={reply.id}>
             <Identity post={reply} />
+            {reply.replyUser && <div className="reply-to">回复 <button type="button" className="reply-user" aria-label={`查看${reply.replyUser.userNick}的个人主页`}
+              onClick={() => {
+                const { id, userNick: name } = reply.replyUser!;
+                if (!Number.isSafeInteger(id) || id <= 0) { setError("该回复对象暂无可用的用户资料，可能已注销或被屏蔽。"); return; }
+                window.dispatchEvent(new CustomEvent("ithome-user", { detail: { id, name } }));
+              }}>{reply.replyUser.userNick}</button></div>}
             <PostContent post={reply} onImage={onImage} onTopic={onTopic} />
             <div className="circle-counts"><Button appearance="subtle" size="small" disabled={actionBusy || readOnly} onClick={() => onReply(reply)}>回复 {reply.user?.userNick}</Button></div>
           </div>
@@ -144,6 +155,7 @@ export default function CircleView({
   readOnly,
   onLogin,
   registerFlush,
+  initialComment,
 }: {
   onImage: (source: string, display?: string) => void;
   initialId?: number;
@@ -152,7 +164,13 @@ export default function CircleView({
   readOnly: boolean;
   onLogin: () => void;
   registerFlush: (flush: () => Promise<void>) => void;
+  initialComment?: number;
 }) {
+  const [target, setTarget] = useState<CirclePost | null>(null);
+  const [targetError, setTargetError] = useState("");
+  const [targetLoading, setTargetLoading] = useState(false);
+  const [targetRetry, setTargetRetry] = useState(0);
+  const targetSection = useRef<HTMLDivElement>(null);
   const [columnCount, setColumnCount] = useState(1);
   const [tab, setTab] = useState<"latest" | "recommend">("latest");
   const [menu, setMenu] = useState(2000000002);
@@ -200,7 +218,7 @@ export default function CircleView({
         ...value,
         ...(kind === "favorite" ? { starStatus: enabled ? 1 : 0 } : { voteStatus: enabled ? 1 : 0, support: Math.max(0, (value.support || 0) + (enabled ? 1 : -1)) }),
       };
-      if (kind === "vote-comment") setComments((old) => old.map(update));
+      if (kind === "vote-comment") { setComments((old) => old.map(update)); setTarget((old) => old ? update(old) : old); }
       else { setSelected((old) => old ? update(old) : old); setPosts((old) => old.map(update)); }
     } catch (e) { if (token === detailGeneration.current) setError(errorText(e)); }
     finally { actionPending.current = false; setActionBusy(false); }
@@ -360,6 +378,30 @@ export default function CircleView({
       commentGeneration.current += 1;
     };
   }, [selected?.id, sort]);
+  useEffect(() => {
+    let live = true;
+    setTarget(null); setTargetError(""); setTargetLoading(!!initialComment);
+    if (initialComment && selected?.id === initialId) void backend.circle<{ comment?: CirclePost } & CirclePost>("floor", initialComment, 1, initialId).then((value) => {
+      if (!live) return;
+      const pending = [value.data.comment || value.data];
+      let found: CirclePost | undefined;
+      while (pending.length) {
+        const comment = pending.shift()!;
+        if (blockedIds.has(comment.user?.id)) continue;
+        if (comment.id === initialComment) { found = comment; break; }
+        pending.push(...(comment.replyComments || []));
+      }
+      if (found) setTarget(found);
+      else setTargetError("这条回帖已删除、不可见或已被屏蔽。");
+    }).catch((e) => { if (live) setTargetError(`定位回帖失败：${errorText(e)}`); })
+      .finally(() => { if (live) setTargetLoading(false); });
+    return () => { live = false; };
+  }, [selected?.id, initialId, initialComment, blockedIds, targetRetry]);
+  useEffect(() => {
+    if (!initialComment || targetLoading) return;
+    const frame = requestAnimationFrame(() => targetSection.current?.scrollIntoView({ block: "start" }));
+    return () => cancelAnimationFrame(frame);
+  }, [initialComment, targetLoading, target, targetError]);
   const menus =
     tab === "latest"
       ? ([
@@ -592,6 +634,12 @@ export default function CircleView({
                     <Button onClick={() => void loadComments()}>重试</Button>
                   </div>
                 )}
+                {initialComment && <div className="located-comment" ref={targetSection} aria-label="定位的回帖">
+                  <h3 className="comment-section-title">正在查看的回帖</h3>
+                  {targetLoading && <Spinner size="tiny" label="正在定位回帖" />}
+                  {targetError && <div className="inline-error" role="alert">{targetError}<Button size="small" onClick={() => setTargetRetry((value) => value + 1)}>重试定位</Button></div>}
+                  {target && <CircleReply key={target.id} post={target} contentId={selected.id} onImage={onImage} blockedIds={blockedIds} onReply={startCompose} onVote={(post) => void interact("vote-comment", post)} actionBusy={actionBusy} readOnly={readOnly} onTopic={(value) => { setSelected(null); setTopic(value); }} />}
+                </div>}
                 {comments
                   .filter((post) => !blockedIds.has(post.user?.id))
                   .map((post) => (

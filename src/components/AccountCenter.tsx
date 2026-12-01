@@ -62,8 +62,8 @@ export default function AccountCenter({
   onLogin: () => void;
   onLogout: () => void;
   onSettings: () => void;
-  onArticle: (id: number) => void;
-  onPost: (id: number) => void;
+  onArticle: (id: number, comment?: number) => void;
+  onPost: (id: number, comment?: number) => void;
   readOnly: boolean;
   onConfirm: (title: string, action: () => Promise<void>) => void;
   onBlacklistChanged: () => void;
@@ -165,22 +165,8 @@ export default function AccountCenter({
       onBlacklistChanged();
     });
   }
-  if (officialPage) return <OfficialPage kind={officialPage} onBack={() => setOfficialPage(null)} />;
-  return (
-    <section className={`account-page official-page${tab === "home" && profile.id ? " own-profile" : ""}`}>
-      <div className="account-header">
-        {!(tab === "home" && profile.id) && <UserAvatar id={profile.id} name={profile.nick || "家友"} size={56} />}
-        <div>
-          <h1>{tab === "home" && profile.id ? "我的" : profile.nick || "登录，发现更多精彩"}</h1>
-          {!(tab === "home" && profile.id) && <p className="muted">
-            {profile.id
-              ? "IT之家官方账号已连接"
-              : "同步官方收藏、评论和圈子内容"}
-          </p>}
-        </div>
-        <Button appearance="subtle" onClick={onLogin}>{profile.id ? "重新授权" : "登录 / 注册"}</Button>
-      </div>
-      <div className="account-shortcuts mobile-account-links">
+  const shortcuts = (
+    <div className="account-shortcuts mobile-account-links">
         <Button
           appearance="subtle"
           icon={<CommentRegular />}
@@ -214,8 +200,9 @@ export default function AccountCenter({
           足迹
         </Button>
       </div>
-      <div className="account-layout">
-        <nav className="account-menu" aria-label="账号功能">
+  );
+  const menu = (
+    <nav className="account-menu" aria-label="账号功能">
           {(
             [
               ["之家商城", <ShoppingBagRegular />, () => official("mall")],
@@ -252,6 +239,25 @@ export default function AccountCenter({
             </Button>
           )}
         </nav>
+  );
+  if (officialPage) return <OfficialPage kind={officialPage} onBack={() => setOfficialPage(null)} />;
+  return (
+    <section className={`account-page official-page${tab === "home" && profile.id ? " own-profile" : ""}`}>
+      <div className="account-header">
+        {!(tab === "home" && profile.id) && <UserAvatar id={profile.id} name={profile.nick || "家友"} size={56} />}
+        <div>
+          <h1>{tab === "home" && profile.id ? "我的" : profile.nick || "登录，发现更多精彩"}</h1>
+          {!(tab === "home" && profile.id) && <p className="muted">
+            {profile.id
+              ? "IT之家官方账号已连接"
+              : "同步官方收藏、评论和圈子内容"}
+          </p>}
+        </div>
+        <Button appearance="subtle" onClick={onLogin}>{profile.id ? "重新授权" : "登录 / 注册"}</Button>
+      </div>
+      {!(tab === "home" && profile.id) && shortcuts}
+      {tab === "home" && profile.id ? <div className="account-home"><UserProfile id={profile.id} name={profile.nick} own intro={<>{shortcuts}{menu}</>} onArticle={onArticle} onPost={onPost} /></div> : <div className="account-layout">
+        {menu}
         <div className="account-content">
           {tab === "home" ? (
             profile.id ? <UserProfile id={profile.id} name={profile.nick} own onArticle={onArticle} onPost={onPost} /> :
@@ -375,11 +381,11 @@ export default function AccountCenter({
                                 size="small"
                                 onClick={() =>
                                   row.newsId
-                                    ? onArticle(row.newsId)
-                                    : onPost(row.postId!)
+                                    ? onArticle(row.newsId, row.commentId)
+                                    : onPost(row.postId!, row.commentId)
                                 }
                               >
-                                {row.newsId ? "打开原文" : "打开帖子"}
+                                {row.commentId ? "查看此评论" : row.newsId ? "打开原文" : "打开帖子"}
                               </Button>
                             )}
                             {row.deleted && (
@@ -441,6 +447,7 @@ export default function AccountCenter({
           )}
         </div>
       </div>
+      }
       <p className="muted tiny account-disclaimer">
         IT之家第三方客户端 · 非官方
       </p>

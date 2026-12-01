@@ -87,7 +87,7 @@ export interface OfficialComment {
   expandCount?: number;
   parentCommentId: number;
   replyCommentId: number;
-  replyUserInfo?: { userNick: string };
+  replyUserInfo?: { id?: number; userNick: string };
   floorStr: string;
   voteStatus?: number;
   checkStatus?: number;

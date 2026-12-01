@@ -837,6 +837,9 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            if let Some(main) = app.get_window("main") {
+                main.set_title(&format!("IT之家第三方客户端 · 非官方 · v{}", app.package_info().version))?;
+            }
             if let Some(main) = app.get_webview("main") {
                 restrict_webview(&main)?;
             }

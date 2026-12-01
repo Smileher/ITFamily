@@ -701,7 +701,7 @@
 .app .account-header { padding: 0 0 18px; gap: 16px; }
 .app .account-header h1 { font-size: 21px; }
 .app .account-header p { margin: 3px 0 8px; font-size: 12px; }
-.app .account-header button:not(.user-avatar) { min-width: 90px; min-height: 28px; font-size: 12px; }
+.app .account-header button:not(.user-avatar) { min-width: 0; min-height: 28px; margin-left: auto; padding-inline: 10px; color: var(--muted); font-size: 12px; }
 .app .account-shortcuts.mobile-account-links { max-width: none; margin-bottom: 18px; padding: 8px; background: var(--paper); border: 1px solid var(--border); border-radius: 12px; }
 .app .account-shortcuts > button { min-height: 66px; gap: 7px; border-radius: 8px; }
 .app .account-layout { grid-template-columns: 210px minmax(0, 1fr); gap: 20px; }
@@ -732,6 +732,8 @@
 .profile-source { display: flex; gap: 8px; align-items: center; text-align: left; padding: 8px 10px; width: 100%; border: 0; background: var(--hover); color: var(--ink); border-radius: 7px; font: inherit; font-size: 12px; margin-top: 12px; cursor: pointer; }
 .profile-source > span:first-child { color: var(--muted); flex-shrink: 0; }
 .profile-source > span:last-child { margin-left: auto; }
+.reply-user { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.reply-user:hover { color: var(--accent); }
 .profile-dialog { width: min(1000px, calc(100vw - 32px)) !important; max-width: 1000px !important; }
 .profile-dialog .fui-DialogContent { max-height: 75vh; padding-right: 8px; }
 @media (min-width: 851px) {
@@ -1079,14 +1081,74 @@
   .app .account-shortcuts > button { min-height: 38px; padding: 0 3px; gap: 4px; }
   .app .account-shortcuts .fui-Button__icon,
   .app .account-shortcuts .fui-Button__icon svg { width: 16px; height: 16px; }
-  .app .account-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .app .account-menu > button { min-width: 0; min-height: 36px; padding: 4px 6px; gap: 5px; white-space: nowrap; }
+  .app .account-menu { display: flex; flex-direction: column; }
+  .app .account-menu > button { min-width: 0; min-height: 48px; padding: 10px 12px; gap: 12px; white-space: nowrap; }
   .app .account-menu .fui-Button__icon,
   .app .account-menu .fui-Button__icon svg { width: 17px; height: 17px; }
   .app .account-page:has(.account-content-heading) .account-menu { display: none; }
   .app .account-layout { gap: 8px; scrollbar-gutter: stable; }
-  .app .account-layout .user-profile { min-height: 300px; }
+  /* The account home has one scroll owner in narrow windows, including its menu. */
+  .app .account-page.own-profile { overflow-y: auto; }
+  .app .account-page.own-profile .account-layout { flex: 0 0 auto; overflow: visible; }
+  .app .account-page.own-profile .account-content { overflow: visible; }
+  .app .account-layout .user-profile { height: auto; min-height: 0; }
+  .app .account-page.own-profile .profile-stream { flex: 0 0 auto; overflow: visible; }
+  .app .account-content .profile-cover { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 10px 12px; }
+  .app .account-content .profile-cover > .fui-Button { grid-column: 2; justify-self: start; margin-left: 0; }
+  .app .account-content .profile-title h2 { overflow-wrap: anywhere; }
   .app .account-content-heading { top: -14px; }
   .login-methods { gap: 6px; margin: 12px 0; }
   .login-methods button { min-width: 0; font-size: 13px; padding-inline: 5px; }
+}
+
+/* Preserve source components while an article or a linked post is open. */
+.source-page { display: contents; }
+.source-page[hidden] { display: none; }
+.app .detail-pane.source-reading { overflow-y: auto; background: var(--paper); }
+.app .detail-pane.source-reading > .source-back { margin: 10px 18px; }
+.app .source-reading > .circle-page { height: calc(100% - 58px); }
+.app .source-reading .circle-overview.has-selection, .app .source-reading .circle-feed.has-selection, .app .source-reading .circle-page:has(.circle-detail.is-open) .circle-heading { display: none; }
+.app .source-reading .circle-detail:not(.is-open) { display: none; }
+.app .source-reading .circle-layout { grid-template-columns: minmax(0, 1fr); }
+.app .source-reading .circle-detail-heading { display: none; }
+.app .source-reading .article-toolbar .source-back { display: inline-flex !important; }
+.located-comment { scroll-margin-top: 16px; margin: 20px 0; padding: 0 16px; border-left: 3px solid var(--accent); border-radius: 6px; background: var(--accent-soft); }
+.located-comment > .comment-section-title { color: var(--accent); }
+.profile-comment-link { margin-top: 10px; color: var(--accent) !important; }
+
+/* The profile is the account home's first surface; functions remain simple rows. */
+.account-home { flex: 1 1 auto; min-height: 0; }
+.app .account-home > .user-profile { display: grid; grid-template-columns: 218px minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr); gap: 0 22px; }
+.app .account-home .profile-cover { grid-column: 1 / -1; padding: 18px 20px; background: var(--paper); border: 0; border-radius: 12px; }
+.app .account-home .account-shortcuts { grid-column: 1 / -1; margin: 12px 0 18px; border: 0; background: transparent; padding: 0; }
+.app .account-home .account-shortcuts > button { flex-direction: column; min-height: 66px; gap: 8px; position: relative; }
+.app .account-home .shortcut-unread-dot { position: absolute; top: 8px; left: calc(50% + 12px); }
+.app .account-home .account-menu { grid-column: 1; grid-row: 3 / 5; align-self: stretch; }
+.app .account-home .account-menu > button { min-height: 48px; border-radius: 0; border-bottom: 1px solid var(--border); }
+.app .account-home .account-menu > button:last-child { border-bottom: 0; color: var(--muted); }
+.app .account-home .profile-tabs { grid-column: 2; grid-row: 3; margin: 0; padding-inline: 12px; background: var(--paper); border-radius: 10px 10px 0 0; }
+.app .account-home .profile-stream { grid-column: 2; grid-row: 4; padding: 0 20px 20px; background: var(--paper); border-radius: 0 0 10px 10px; }
+@media (min-width: 851px) {
+  .app .sidebar-bottom { gap: 8px; }
+  .app .sidebar-bottom > button:last-child { border-top: 1px solid var(--border); border-radius: 0; color: var(--muted); }
+  .app .topbar .global-search .fui-Input { border: 1px solid var(--border); border-radius: 10px; background: var(--hover); box-shadow: none; }
+}
+@media (min-width: 601px) and (max-width: 1000px) {
+  .app .account-home > .user-profile { grid-template-columns: 176px minmax(0, 1fr); column-gap: 14px; }
+}
+@media (max-width: 600px) {
+  .app .account-home { flex: 0 0 auto; }
+  .app .account-home > .user-profile { display: flex; height: auto; gap: 0; }
+  .app .account-home .profile-cover { display: grid; grid-template-columns: 64px minmax(0, 1fr); padding: 14px 8px; gap: 8px 14px; background: transparent; }
+  .app .account-home .profile-cover > .user-avatar { width: 64px !important; height: 64px !important; }
+  .app .account-home .profile-cover > .fui-Button { grid-column: 2; justify-self: start; margin: 0; padding: 2px 0; color: var(--muted); }
+  .app .account-home .account-shortcuts { margin: 6px 0 18px; padding: 4px 0 16px; border-bottom: 1px solid var(--border); border-radius: 0; }
+  .app .account-home .account-shortcuts > button { min-height: 60px; font-size: 13px; gap: 8px; }
+  .app .account-home .account-shortcuts .fui-Button__icon, .app .account-home .account-shortcuts .fui-Button__icon svg { width: 24px; height: 24px; }
+  .app .account-home .account-menu { width: 100%; padding: 0 12px; margin-bottom: 18px; }
+  .app .account-home .account-menu > button { min-height: 52px; padding-inline: 2px; font-size: 14px; gap: 16px; }
+  .app .account-home .profile-tabs { margin: 0; scroll-margin-top: 8px; }
+  .app .account-home .profile-stream { padding: 0 14px 20px; }
+  .app .sidebar-bottom > button:first-child > span:last-child { display: none; }
+  .app .topbar .global-search .fui-Input { min-height: 34px; border: 0; border-radius: 18px; background: var(--hover); }
 }

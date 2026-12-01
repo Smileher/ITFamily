@@ -437,4 +437,5 @@ export const backend = {
 };
 type OfficialChildren =
   | import("./types").OfficialComment
-  | import("./types").OfficialComment[];
+  | import("./types").OfficialComment[]
+  | { comment: import("./types").OfficialComment | null };

@@ -101,8 +101,17 @@ export default function App() {
   const [version, setVersion] = useState("0.1.7");
   const [view, setView] = useState<View>("news");
   const [accountTab, setAccountTab] = useState<AccountTab>("home");
-  const [userTarget, setUserTarget] = useState<{ id: number; name: string } | null>(null);
+  const [userTargets, setUserTargets] = useState<({ id: number; name: string } | null)[]>([null]);
+  const [sourceDepth, setSourceDepth] = useState(0);
+  const userTarget = userTargets[sourceDepth] || null;
+  function setUserTarget(target: { id: number; name: string } | null) {
+    setUserTargets((current) => { const next = [...current]; next[sourceDepth] = target; return next; });
+  }
   const [circleTarget, setCircleTarget] = useState(0);
+  const [sourceReading, setSourceReading] = useState<{ kind: "news" | "post"; id: number; comment?: number; label: string } | null>(null);
+  const [targetComment, setTargetComment] = useState<number>();
+  const readingOrigins = useRef<{ article: Cached<Article> | null; selected: number | null; scrolls: [Element, number][]; flush: () => Promise<void>; source: typeof sourceReading; comment?: number }[]>([]);
+  const sourceGeneration = useRef(0);
   const [blockedIds, setBlockedIds] = useState(new Set<number>());
   const [blacklistKey, setBlacklistKey] = useState(0);
   const [items, setItems] = useState<NewsItem[]>([]);
@@ -245,7 +254,7 @@ export default function App() {
     };
     window.addEventListener("ithome-user", handler);
     return () => window.removeEventListener("ithome-user", handler);
-  }, []);
+  }, [sourceDepth]);
   useEffect(() => {
     let live = true;
     setOfficialFavoriteIds(new Set());
@@ -394,7 +403,7 @@ export default function App() {
     };
   }, []);
 
-  async function openArticle(id: number) {
+  async function openArticle(id: number, fromSource = false) {
     try {
       await flush.current();
     } catch (e) {
@@ -402,7 +411,8 @@ export default function App() {
       return;
     }
     setCommentComposeRequest({ id: 0, sequence: 0 });
-    if (selectedRef.current === id && article) {
+    setTargetComment(undefined);
+    if (!fromSource && selectedRef.current === id && article) {
       articleGeneration.current += 1;
       setSelected(null);
       selectedRef.current = null;
@@ -442,6 +452,46 @@ export default function App() {
     } finally {
       if (token === articleGeneration.current) setArticleLoading(false);
     }
+  }
+  async function openSource(kind: "news" | "post", id: number, comment?: number) {
+    const token = ++sourceGeneration.current;
+    try {
+      await flush.current();
+      const roots = [articleScroll.current, document.querySelector('.profile-dialog[data-active="true"]')].filter((root): root is HTMLElement => !!root);
+      const elements = roots.flatMap((root) => [root, ...Array.from(root.querySelectorAll(".account-page, .account-content, .profile-stream, .message-list, .circle-reading, .fui-DialogContent"))]).filter((element) => element.scrollTop > 0);
+      // Each profile-to-source visit retains its own dialog, list and reading position.
+      readingOrigins.current.push({ article, selected, scrolls: elements.map((element) => [element, element.scrollTop]), flush: flush.current, source: sourceReading, comment: targetComment });
+      setSourceDepth((depth) => depth + 1);
+      setSourceReading({ kind, id, comment, label: userTarget ? "个人主页" : view === "messages" ? "消息" : "我的" });
+      setFocused(false);
+      if (kind === "news") {
+        // Source links always open the reader, including a second visit to the same article.
+        await openArticle(id, true);
+        if (token === sourceGeneration.current) setTargetComment(comment);
+      }
+    } catch (e) { setError(errorText(e)); }
+  }
+  async function returnToSource() {
+    try {
+      await flush.current();
+      sourceGeneration.current += 1;
+      articleGeneration.current += 1;
+      const origin = readingOrigins.current.pop();
+      setUserTargets((current) => current.slice(0, sourceDepth));
+      setSourceDepth((depth) => Math.max(0, depth - 1));
+      setSourceReading(origin?.source || null);
+      setTargetComment(origin?.comment);
+      setArticle(origin?.article || null);
+      setSelected(origin?.selected || null);
+      selectedRef.current = origin?.selected || null;
+      setArticleLoading(false);
+      setFocused(false);
+      setError("");
+      requestAnimationFrame(() => {
+        if (!origin?.article) flush.current = origin?.flush || (async () => {});
+        origin?.scrolls.forEach(([element, top]) => { element.scrollTop = top; });
+      });
+    } catch (e) { setError(errorText(e)); }
   }
   const canLoadMore = view === "news" && more && !query && items.length > 0 && items.length < 500;
 
@@ -513,6 +563,12 @@ export default function App() {
   async function navigate(next: View) {
     try {
       await flush.current();
+      setSourceReading(null);
+      setTargetComment(undefined);
+      readingOrigins.current = [];
+      sourceGeneration.current += 1;
+      setUserTargets([null]);
+      setSourceDepth(0);
       if (next === "news" && view === "news") {
         readerCleared.current = true;
         articleGeneration.current += 1;
@@ -712,7 +768,7 @@ export default function App() {
           <img src={appLogo} alt="" />
           <div>
             <strong>IT之家第三方客户端</strong>
-            <span>非官方 · 科技与生活</span>
+            <span>非官方 · v{version}</span>
           </div>
         </div>
         <form
@@ -778,8 +834,8 @@ export default function App() {
             {(
               [
                 { id: "news", icon: <NewsRegular /> },
-                { id: "circle", icon: <ChatMultipleRegular /> },
                 { id: "deals", icon: <ShoppingBagRegular /> },
+                { id: "circle", icon: <ChatMultipleRegular /> },
                 { id: "messages", icon: <AlertRegular /> },
               ] as const
             ).map((item) => (
@@ -818,7 +874,7 @@ export default function App() {
                 <PersonRegular />
               </span>
               <Avatar name={profile.nick || "家友"} image={profile.id ? { src: avatarUrl(profile.id) } : undefined} size={28} />
-              <span>{profile.nick || "登录账号"}</span>
+              <span>我的</span>
             </Button>
             <Button
               appearance="subtle"
@@ -953,7 +1009,9 @@ export default function App() {
             onPointerUp={() => { draggingSplit.current = false; }}
             onPointerCancel={() => { draggingSplit.current = false; }}
           />
-        <main className="detail-pane" ref={articleScroll}>
+        <main className={`detail-pane${sourceReading ? " source-reading" : ""}`} ref={articleScroll}>
+
+          <div className="source-page" hidden={!!sourceReading}>
 
           {view === "circle" ? <CircleView key={profile.id} onImage={showImage} initialId={circleTarget} blockedIds={blockedIds} profile={profile} readOnly={settings.readOnly} onLogin={openLogin} registerFlush={registerFlush} /> : view === "profile" ? (
             <AccountCenter profile={profile} tab={accountTab} onTab={setAccountTab} onLogin={openLogin}
@@ -965,8 +1023,8 @@ export default function App() {
               onFavoritesChanged={() => setFavoritesRefresh((value) => value + 1)}
               unreadBadges={unreadBadges}
               onRead={markViewed}
-              onArticle={(id) => void navigate("news").then(() => openArticle(id))}
-              onPost={(id) => { setCircleTarget(id); void navigate("circle"); }} />
+              onArticle={(id, comment) => void openSource("news", id, comment)}
+              onPost={(id, comment) => void openSource("post", id, comment)} />
           ) : view === "settings" ? (
             <SettingsView
               settings={settings}
@@ -983,9 +1041,15 @@ export default function App() {
             />
           ) : officialView ? (
             <MessageCenter key={profile.id} profile={profile} onLogin={openLogin} onImage={showImage} initialTab={messageTab} onRead={markViewed} readOnly={settings.readOnly}
-              onArticle={(id) => void navigate("news").then(() => openArticle(id))}
-              onPost={(id) => { setCircleTarget(id); void navigate("circle"); }} />
-          ) : articleLoading ? (
+              onArticle={(id, comment) => void openSource("news", id, comment)}
+              onPost={(id, comment) => void openSource("post", id, comment)} />
+          ) : null}
+          </div>
+          {sourceReading?.kind === "news" && (!article || articleLoading) && <Button className="source-back" appearance="subtle" icon={<ArrowLeftRegular />} onClick={() => void returnToSource()}>返回{sourceReading.label}</Button>}
+          {sourceReading?.kind === "post" ? <>
+            <Button className="source-back" appearance="subtle" icon={<ArrowLeftRegular />} onClick={() => void returnToSource()}>返回{sourceReading.label}</Button>
+            <CircleView key={`${sourceReading.id}:${sourceReading.comment || 0}`} onImage={showImage} initialId={sourceReading.id} initialComment={sourceReading.comment} blockedIds={blockedIds} profile={profile} readOnly={settings.readOnly} onLogin={openLogin} registerFlush={registerFlush} />
+          </> : (sourceReading || !["circle", "profile", "settings", "messages"].includes(view)) && (articleLoading ? (
             <div className="loading-center">
               <Spinner label="正在打开文章" size="small" />
             </div>
@@ -1016,15 +1080,15 @@ export default function App() {
                 <Comments key={article.data.item.id} article={articleForComments!} profile={profile}
                   refreshKey={commentsKey} onLogin={openLogin} onError={showError} onImage={showImage}
                   registerFlush={registerFlush} readOnly={settings.readOnly} blockedIds={blockedIds} showComposer={settings.showCommentComposer}
-                  composeRequest={commentComposeRequest.id === article.data.item.id ? commentComposeRequest.sequence : 0} onInCommentsChange={setInComments} onCountChange={updateCommentCount} />
+                  targetId={targetComment} composeRequest={commentComposeRequest.id === article.data.item.id ? commentComposeRequest.sequence : 0} onInCommentsChange={setInComments} onCountChange={updateCommentCount} />
               </article>
               <div className="article-toolbar">
                 <Tooltip content={focused ? "恢复列表" : "专注阅读"} relationship="label">
                   <Button appearance="subtle" icon={focused ? <PanelLeftExpandRegular /> : <PanelLeftContractRegular />}
                     aria-pressed={focused} onClick={() => setFocused(!focused)} />
                 </Tooltip>
-                <Button className="back-to-list" appearance="subtle" icon={<ArrowLeftRegular />}
-                  onClick={() => void flush.current().then(() => { setSelected(null); selectedRef.current = null; setArticle(null); setFocused(false); }).catch((e) => setError(errorText(e)))}>返回列表</Button>
+                <Button className={`back-to-list${sourceReading ? " source-back" : ""}`} appearance="subtle" icon={<ArrowLeftRegular />}
+                  onClick={() => sourceReading ? void returnToSource() : void flush.current().then(() => { setSelected(null); selectedRef.current = null; setArticle(null); setFocused(false); }).catch((e) => setError(errorText(e)))}>{sourceReading ? `返回${sourceReading.label}` : "返回列表"}</Button>
                 <span className="toolbar-spacer" />
                 <Tooltip content={selectedFavorite ? "取消收藏" : "收藏"} relationship="label">
                   <Button appearance="subtle" icon={selectedFavorite ? <StarFilled /> : <StarRegular />}
@@ -1051,7 +1115,7 @@ export default function App() {
               <p>挑一篇感兴趣的资讯，开始今天的阅读。</p>
               <span>IT之家第三方客户端 · 非官方</span>
             </section>
-          )}
+          ))}
         </main>
       </div>
       <footer className="statusbar">
@@ -1155,14 +1219,14 @@ export default function App() {
           </DialogBody>
         </DialogSurface>
       </Dialog>
-      {userTarget && <Dialog open onOpenChange={(_, data) => { if (!data.open) setUserTarget(null); }}>
-        <DialogSurface className="profile-dialog"><DialogBody>
+      {userTargets.map((target, depth) => target && <Dialog key={depth} open modalType={depth === sourceDepth ? "modal" : "non-modal"} onOpenChange={(_, data) => { if (!data.open && depth === sourceDepth) setUserTarget(null); }}>
+        <DialogSurface className="profile-dialog" data-active={depth === sourceDepth} style={depth !== sourceDepth ? { display: "none" } : undefined}><DialogBody>
           <DialogTitle action={<Button appearance="subtle" icon={<DismissRegular />} aria-label="关闭个人主页" onClick={() => setUserTarget(null)} />}>个人主页</DialogTitle>
-          <DialogContent><UserProfile id={userTarget.id} name={userTarget.name} own={userTarget.id === profile.id}
-            onArticle={(id) => { setUserTarget(null); void navigate("news").then(() => openArticle(id)); }}
-            onPost={(id) => { setUserTarget(null); setCircleTarget(id); void navigate("circle"); }} /></DialogContent>
+          <DialogContent>{blockedIds.has(target.id) ? <p role="status">{target.name}已在你的黑名单中，可在“我的 → 黑名单”中管理。</p> : <UserProfile key={target.id} id={target.id} name={target.name} own={target.id === profile.id}
+            onArticle={(id, comment) => void openSource("news", id, comment)}
+            onPost={(id, comment) => void openSource("post", id, comment)} />}</DialogContent>
         </DialogBody></DialogSurface>
-      </Dialog>}
+      </Dialog>)}
       {image && <Dialog
         open
         onOpenChange={(_, data) => {

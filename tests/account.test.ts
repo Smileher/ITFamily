@@ -27,8 +27,18 @@ test("account comments keep their article and official source", () => {
   ]);
   assert.equal(rows[0].newsId, 123);
   assert.equal(rows[0].id, 456);
+  assert.equal(rows[0].commentId, 456);
   assert.equal(rows[0].text, "内容[微笑]");
   assert.deepEqual(rows[0].tail, { name: "Windows" });
+});
+test("account replies preserve separate post and comment identities", () => {
+  const rows = accountRows("replies", { list: [{ id: 901, contentId: 77, contents: [{ type: 0, content: "回帖正文" }] }] });
+  assert.equal(rows[0].postId, 77);
+  assert.equal(rows[0].commentId, 901);
+  assert.equal(rows[0].text, "回帖正文");
+  const posts = accountRows("posts", { list: [{ id: 77, contents: [] }] });
+  assert.equal(posts[0].postId, 77);
+  assert.equal(posts[0].commentId, undefined);
 });
 test("account post feeds exclude structural rows and retain the actual post ID", () => {
   const rows = accountRows("posts", {

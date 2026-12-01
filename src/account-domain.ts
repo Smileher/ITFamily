@@ -18,6 +18,7 @@ export interface AccountRow {
   image?: string;
   newsId?: number;
   postId?: number;
+  commentId?: number;
   userId?: number;
   deleted?: boolean;
   tail?: DeviceTail | string;
@@ -75,6 +76,7 @@ export function accountRows(kind: AccountTab | "replies", value: unknown): Accou
           {
             id: Number(comment.id),
             newsId: Number(news.id),
+            commentId: Number(comment.id) || undefined,
             title: string(news.title),
             text: textElements(comment.elements),
             date: string(comment.postTime),
@@ -115,6 +117,7 @@ export function accountRows(kind: AccountTab | "replies", value: unknown): Accou
         {
           id: Number(post.id),
           postId: kind === "replies" ? Number(post.contentId) || undefined : Number(post.id),
+          commentId: kind === "replies" ? Number(post.id) || undefined : undefined,
           title: string(post.title),
           text: textElements(post.contents),
           date: string(post.createTime),

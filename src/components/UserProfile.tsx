@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { Button, Spinner } from "@fluentui/react-components";
 import { ArrowSyncRegular, ArrowUpRightRegular } from "@fluentui/react-icons";
 import { backend } from "../bridge";
@@ -13,8 +14,8 @@ interface PublicProfile {
   nickname: string; rank: number; regtime: string; iplocation?: string;
   commentcount: number; newquancontentcount: number; newquancommentcount: number;
 }
-export default function UserProfile({ id, name, own = false, onArticle, onPost }: {
-  id: number; name: string; own?: boolean; onArticle: (id: number) => void; onPost: (id: number) => void;
+export default function UserProfile({ id, name, own = false, onArticle, onPost, intro }: {
+  id: number; name: string; own?: boolean; onArticle: (id: number, comment?: number) => void; onPost: (id: number, comment?: number) => void; intro?: ReactNode;
 }) {
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [tab, setTab] = useState<"comments" | "posts" | "replies">("comments");
@@ -25,6 +26,7 @@ export default function UserProfile({ id, name, own = false, onArticle, onPost }
   const [page, setPage] = useState(1);
   const [more, setMore] = useState(false);
   const generation = useRef(0);
+  const tabs = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let live = true;
     setProfile(null); setProfileError("");
@@ -58,12 +60,16 @@ export default function UserProfile({ id, name, own = false, onArticle, onPost }
       <div className="profile-title"><span className="eyebrow">{own ? "我的个人主页" : "家友主页"}</span><h2>{profile?.nickname || name}</h2>
         <div className="profile-badges">{profile && <span className="profile-level">Lv.{profile.rank}</span>}<span>ID {id}</span>{profile?.iplocation && <span>IP 属地：{profile.iplocation}</span>}</div>
         {profile?.regtime && !profile.regtime.startsWith("0001") && <p className="muted tiny">加入于 {profile.regtime.slice(0, 10)}</p>}
+        {profileError && <p className="muted tiny" role="alert">无法读取个人资料：{profileError}</p>}
       </div>
       {own && <Button appearance="subtle" icon={<ArrowUpRightRegular />} onClick={() => void backend.official("edit-profile").catch((error) => setError(errorText(error)))}>编辑资料</Button>}
     </div>
-    {profileError && <p className="muted tiny">资料暂未更新：{profileError}</p>}
-    <div className="profile-tabs" aria-label="个人主页内容">
-      {([ ["comments", "文章评论", profile?.commentcount], ["posts", "主题帖", profile?.newquancontentcount], ["replies", "回帖", profile?.newquancommentcount] ] as const).map(([value, title, count]) => <button key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{title}{count !== undefined && <span>{count}</span>}</button>)}
+    {intro}
+    <div className="profile-tabs" aria-label="个人主页内容" ref={tabs}>
+      {([ ["comments", "文章评论", profile?.commentcount], ["posts", "主题帖", profile?.newquancontentcount], ["replies", "回帖", profile?.newquancommentcount] ] as const).map(([value, title, count]) => <button key={value} aria-pressed={tab === value} onClick={() => {
+        setTab(value);
+        if (own && window.innerWidth <= 600) requestAnimationFrame(() => tabs.current?.scrollIntoView({ block: "start" }));
+      }}>{title}{count !== undefined && <span>{count}</span>}</button>)}
       <Button appearance="subtle" aria-label="刷新个人主页" icon={<ArrowSyncRegular />} disabled={loading} onClick={() => void load()} />
     </div>
     <div className="profile-stream">
@@ -72,7 +78,8 @@ export default function UserProfile({ id, name, own = false, onArticle, onPost }
       <div className="comment-meta"><time>{displayDate(row.date)}</time>{row.tail && <DeviceSource value={row.tail} />}</div>
       {row.text && <div className="comment-content"><CommentText value={row.text} /></div>}
       {row.image && <CachedImage src={row.image} alt="帖子图片" className="profile-entry-image" />}
-      <button className="profile-source" disabled={!row.newsId && !row.postId} onClick={() => row.newsId ? onArticle(row.newsId) : row.postId && onPost(row.postId)}><span>{row.newsId ? "原文" : "帖子"}</span>{row.title || "查看原帖"}<span>›</span></button>
+      {row.commentId && <Button className="profile-comment-link" appearance="subtle" size="small" onClick={() => row.newsId ? onArticle(row.newsId, row.commentId) : row.postId && onPost(row.postId, row.commentId)}>查看此评论</Button>}
+      <button className="profile-source" disabled={!row.newsId && !row.postId} onClick={() => row.newsId ? onArticle(row.newsId, row.commentId) : row.postId && onPost(row.postId, row.commentId)}><span>{row.newsId ? "原文" : "帖子"}</span>{row.title || "查看原帖"}<span>›</span></button>
     </article>)}
     {loading && <Spinner size="small" label="正在读取个人主页" />}
     {!loading && !rows.length && !error && <div className="empty-inline">暂时没有公开内容</div>}

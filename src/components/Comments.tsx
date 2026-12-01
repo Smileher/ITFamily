@@ -112,7 +112,8 @@ function Thread({
         article.sn,
         comment.id,
       );
-      setChildren(Array.isArray(result) ? result : result.children || []);
+      const root = !Array.isArray(result) && "comment" in result ? result.comment : result;
+      setChildren(Array.isArray(root) ? root : root?.children || []);
       setExpanded(true);
     } catch (e) {
       onError(errorText(e));
@@ -142,7 +143,7 @@ function Thread({
     }
   }
   return (
-    <div className={`comment-thread ${depth ? "nested" : ""}`}>
+    <div className={`comment-thread ${depth ? "nested" : ""}`} data-comment-id={comment.id}>
       <div className="comment-row">
       <div className="comment-identity">
       <UserAvatar
@@ -168,7 +169,12 @@ function Thread({
           {comment.city && <span className="comment-city">{comment.city}</span>}
         </div>
         <div className="comment-content">
-          {comment.replyUserInfo?.userNick && <span className="reply-to">回复 {comment.replyUserInfo.userNick}：</span>}
+          {comment.replyUserInfo?.userNick && <span className="reply-to">回复 <button type="button" className="reply-user" aria-label={`查看${comment.replyUserInfo.userNick}的个人主页`}
+            onClick={() => {
+              const { id, userNick: name } = comment.replyUserInfo!;
+              if (!Number.isSafeInteger(id) || !id || id < 0) { onError("该回复对象暂无可用的用户资料，可能已注销或被屏蔽。"); return; }
+              window.dispatchEvent(new CustomEvent("ithome-user", { detail: { id, name } }));
+            }}>{comment.replyUserInfo.userNick}</button>：</span>}
           {comment.elements?.map((element, index) =>
             element.type === 0 ? (
               <CommentText key={index} value={element.content || ""} />
@@ -283,6 +289,7 @@ export default function Comments({
   composeRequest = 0,
   onInCommentsChange,
   onCountChange,
+  targetId,
 }: {
   article: Article;
   profile: Profile;
@@ -297,7 +304,39 @@ export default function Comments({
   composeRequest?: number;
   onInCommentsChange?: (visible: boolean) => void;
   onCountChange?: (id: number, count: number) => void;
+  targetId?: number;
 }) {
+  const [target, setTarget] = useState<OfficialComment | null>(null);
+  const [targetError, setTargetError] = useState("");
+  const [targetLoading, setTargetLoading] = useState(false);
+  const [targetRetry, setTargetRetry] = useState(0);
+  const targetSection = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let live = true;
+    setTarget(null); setTargetError(""); setTargetLoading(!!targetId);
+    if (targetId) void backend.children(article.item.id, article.sn, targetId).then((value) => {
+      if (!live) return;
+      const root = !Array.isArray(value) && "comment" in value ? value.comment : value;
+      const pending = Array.isArray(root) ? [...root] : root ? [root] : [];
+      let found: OfficialComment | undefined;
+      // The endpoint may return the requested reply inside its parent floor.
+      while (pending.length) {
+        const comment = pending.shift()!;
+        if (blockedIds.has(comment.userInfo?.id)) continue;
+        if (comment.id === targetId) { found = comment; break; }
+        pending.push(...(comment.children || []));
+      }
+      if (found) setTarget(found);
+      else setTargetError("这条评论已删除、不可见或已被屏蔽。");
+    }).catch((e) => { if (live) setTargetError(`定位评论失败：${errorText(e)}`); })
+      .finally(() => { if (live) setTargetLoading(false); });
+    return () => { live = false; };
+  }, [article.item.id, article.sn, targetId, blockedIds, targetRetry]);
+  useEffect(() => {
+    if (!targetId || targetLoading) return;
+    const frame = requestAnimationFrame(() => targetSection.current?.scrollIntoView({ block: "start" }));
+    return () => cancelAnimationFrame(frame);
+  }, [targetId, targetLoading, target, targetError]);
   const [page, setPage] = useState<CommentsPage | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -576,6 +615,12 @@ export default function Comments({
         </div>
       )}
       {!page && loading && <Spinner size="tiny" label="正在读取评论" />}
+      {targetId && <div className="located-comment" ref={targetSection} aria-label="定位的评论">
+        <h3 className="comment-section-title">正在查看的评论</h3>
+        {targetLoading && <Spinner size="tiny" label="正在定位评论" />}
+        {targetError && <div className="inline-error" role="alert">{targetError}<Button size="small" onClick={() => setTargetRetry((value) => value + 1)}>重试定位</Button></div>}
+        {target && <Thread key={target.id} comment={target} article={article} onReply={(value) => void changeReply(value)} onError={onError} onImage={onImage} onLogin={onLogin} loggedIn={!!profile.id} readOnly={readOnly} blockedIds={blockedIds} />}
+      </div>}
       {!!page?.hotComments?.length && (
         <div className="hot-comments">
           <h3 className="comment-section-title">热门评论</h3>

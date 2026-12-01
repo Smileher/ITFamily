@@ -20,7 +20,7 @@ interface Message {
 interface NewsReply { comment: OfficialComment; news?: { id: number; title: string }; link?: string }
 type Tab = "conversations" | "news-replies" | "circle-replies";
 export default function MessageCenter({ profile, onLogin, onArticle, onPost, onImage, initialTab = "conversations", onRead, readOnly }: {
-  profile: Profile; onLogin: () => void; onArticle: (id: number) => void; onPost: (id: number) => void;
+  profile: Profile; onLogin: () => void; onArticle: (id: number, comment?: number) => void; onPost: (id: number, comment?: number) => void;
   onImage: (source: string, display?: string) => void;
   initialTab?: Tab; readOnly: boolean; onRead: (kind: "news-replies" | "circle-replies" | "conversation") => void;
 }) {
@@ -133,7 +133,7 @@ export default function MessageCenter({ profile, onLogin, onArticle, onPost, onI
             <UserAvatar id={user?.id || 0} name={user?.userNick || "家友"} src={user?.userAvatar} size={40} />
             <div><strong>{user?.userNick || "家友"}</strong><div className="comment-meta"><time>{displayDate(news?.comment?.postTime || circle?.createTime || "")}</time>{(news?.comment?.deviceTailModel || circle?.deviceTailModel) && <DeviceSource value={(news?.comment?.deviceTailModel || circle?.deviceTailModel)!} />}</div>
               <div className="comment-content">{(Array.isArray(news?.comment?.elements) ? news.comment.elements : Array.isArray(circle?.contents) ? circle.contents : []).map((element, index) => <CommentText key={index} value={element.content || ""} />)}</div>
-              <Button appearance="subtle" size="small" onClick={() => news ? onArticle(news.news!.id) : onPost(circle!.contentId!)} disabled={news ? !news.news?.id : !circle?.contentId}>{news?.news?.title || "打开原帖"}</Button>
+              <Button appearance="subtle" size="small" onClick={() => news ? onArticle(news.news!.id, news.comment?.id) : onPost(circle!.contentId!, circle!.id)} disabled={news ? !news.news?.id : !circle?.contentId}>{news?.news?.title || "打开原帖"}</Button>
             </div></article>;
         })}
       {!busy && !(selected ? messages : rows).length && !error && <div className="empty-state"><AlertRegular /><p>{selected ? "这条会话暂无可读取的消息" : "暂时没有消息"}</p>{selected && <p className="muted tiny">{selected.summary}</p>}</div>}

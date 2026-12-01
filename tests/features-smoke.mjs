@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
 import { defaultSettings } from "../src/types.ts";
+import { checkAccountNavigation } from "./account-navigation.mjs";
+import { checkReplyProfiles } from "./reply-profiles.mjs";
 
 const base = process.env.ITHOME_TEST_URL || "http://127.0.0.1:5173";
 const browser = await chromium.launch({ headless: true, channel: "msedge" });
@@ -47,6 +49,7 @@ try {
   const errors = [];
   fixture.on("pageerror", (error) => errors.push(error.message));
   const imageBytes = await fs.readFile("src-tauri/icons/32x32.png");
+  await fixture.route("https://avatar.ithome.com/**", (route) => route.fulfill({ body: imageBytes, contentType: "image/png" }));
   await fixture.route("https://qimg.ithome.com/newfiles/circle-render.png*", (route) => route.fulfill({ body: imageBytes, contentType: "image/png" }));
   await fixture.addInitScript(
     ({ defaults, imageBase64 }) => {
@@ -76,6 +79,11 @@ try {
         imageCount: 0,
         badges: { comments: 4, posts: 2, messages: 3 },
         newsDrafts: JSON.parse(sessionStorage.getItem("fixture-news-drafts") || "{}"),
+        navigationFixtures: false,
+        targetMode: "ok",
+        targetShape: "wrapped",
+        replyProfileFixtures: false,
+        unavailableProfile: false,
       };
       window.__fixture = state;
       const item = {
@@ -109,6 +117,7 @@ try {
         children: id === 1 ? [comment(11, 1)] : id === 11 ? [comment(12, 1)] : [],
         parentCommentId: 0,
         replyCommentId: 0,
+        ...(state.replyProfileFixtures ? { replyUserInfo: { id: id === 12 ? undefined : id === 11 ? 2 : 3, userNick: id === 12 ? "不可用回复对象" : id === 11 ? "屏蔽回复对象" : "回复对象" } } : {}),
       });
       window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
       window.__TAURI_INTERNALS__ = {
@@ -157,7 +166,12 @@ try {
           if (command === "validate_session" || command === "sync_login")
             return { id: 1, nick: "界面测试账号" };
           if (command === "user_data") {
+            state.calls.push({ command, ...args });
+            if (state.unavailableProfile && args.kind === "profile" && args.id === 3) throw new Error("该用户资料不可见");
             if (args.kind === "profile") return { nickname: "界面测试账号", rank: 57, regtime: "2020-01-01T00:00:00", iplocation: "测试区域", commentcount: 2, newquancontentcount: 0, newquancommentcount: 0 };
+            if (state.navigationFixtures && args.kind === "replies") return { list: [{ id: 901, contentId: 77, contents: [{ type: 0, content: "精确回帖定位测试" }] }] };
+            if (state.navigationFixtures && args.kind === "posts") return { list: [{ id: 77, contents: [{ type: 0, content: "主题帖返回测试" }] }] };
+            if (state.navigationFixtures && args.kind === "comments") return [{ news: { id: 1000, title: "公开主页原文" }, comment: comment(8123, 1) }];
             return { list: [], current: 1, pageSize: 20, total: 0 };
           }
           if (command === "get_news" || command === "get_deals")
@@ -184,6 +198,15 @@ try {
               comments: [comment(1, 1), comment(2, 2)],
               hotComments: [comment(1, 1), comment(2, 2)],
             };
+          if (command === "get_children") {
+            state.calls.push({ command, ...args });
+            if (state.targetMode === "error") throw new Error("模拟评论接口失败");
+            if (state.targetMode === "deleted") return [];
+            const target = comment(args.comment, state.targetMode === "blocked" ? 2 : 1);
+            target.children = [];
+            const root = { ...comment(999, 1), children: [comment(31, 1), comment(32, 1), comment(33, 1), { ...comment(34, 1), children: [target] }] };
+            return state.targetShape === "direct" ? root : state.targetShape === "array" ? [root] : { newsId: args.id, comment: root };
+          }
           if (command === "local_items") return [];
           if (command === "get_draft") return state.newsDrafts[`${args.id}:${args.reply}`] || "";
           if (command === "get_circle_draft") return state.circleDrafts[`${args.id}:${args.reply}:${args.topic}`] || "";
@@ -219,7 +242,13 @@ try {
               { type: 0, content: "图片后面的正文" },
               { type: 3, content: "#真实协议测试话题#", topicId: 4030 },
             ], pictures: [{ src: "https://qimg.ithome.com/newfiles/circle-render.png", alt: "账号 小尾巴设置" }], support: 2, voteStatus: 0, starStatus: 0, commentCount: 1, createTime: "2026-11-24T12:00:00" };
-            const data = args.kind === "detail" ? post : args.kind === "comments" ? { list: [{ ...post, id: 78, floorStr: "1楼", contents: [{ type: 0, content: "圈子评论测试" }] }], total: 1 } : { list: [{ feedType: 7, feedContent: { data: Array.from({ length: 10 }, (_, index) => ({ id: 4030 + index, name: index ? `布局测试话题 ${index + 1}` : "真实协议测试话题", logo: "https://qimg.ithome.com/newfiles/circle-render.png" })) } }, { feedType: 2, feedContent: post }], leftCount: 0 };
+            if (args.kind === "floor") {
+              state.calls.push({ command, ...args });
+              if (state.targetMode === "error") throw new Error("模拟回帖接口失败");
+              return { data: { comment: { ...post, id: 78, replyComments: state.targetMode === "deleted" ? [] : [{ ...post, id: args.id, user: { id: state.targetMode === "blocked" ? 2 : 1, userNick: "定位的回帖作者" }, contents: [{ type: 0, content: "精确回帖定位测试" }] }] } }, stale: false, savedAt: Date.now() / 1000 };
+            }
+            const replyFixture = state.replyProfileFixtures ? { replyUser: { id: 3, userNick: "圈子回复对象" }, replyComments: [{ ...post, id: 79, replyUser: { id: 4, userNick: "楼中楼回复对象" } }] } : {};
+            const data = args.kind === "detail" ? post : args.kind === "comments" ? { list: [{ ...post, ...replyFixture, id: 78, floorStr: "1楼", contents: [{ type: 0, content: "圈子评论测试" }] }], total: 1 } : { list: [{ feedType: 7, feedContent: { data: Array.from({ length: 10 }, (_, index) => ({ id: 4030 + index, name: index ? `布局测试话题 ${index + 1}` : "真实协议测试话题", logo: "https://qimg.ithome.com/newfiles/circle-render.png" })) } }, { feedType: 2, feedContent: post }], leftCount: 0 };
             return { data, stale: false, savedAt: Date.now() / 1000 };
           }
           if (command === "circle_action") {
@@ -246,6 +275,8 @@ try {
           }
           if (command === "reset_settings") return defaults;
           if (command === "account_data") {
+            if (state.navigationFixtures && args.kind === "comments") return Array.from({ length: 20 }, (_, index) => ({ news: { id: 1000, title: `定位原文 ${index + 1}` }, comment: comment(8000 + (args.page - 1) * 20 + index, 1) }));
+            if (state.navigationFixtures && args.kind === "posts") return { list: [{ id: 77, contents: [{ type: 0, content: "主题帖返回测试" }] }] };
             if (args.kind === "favorites")
               return state.favorites.slice(
                 (args.page - 1) * 20,
@@ -273,6 +304,7 @@ try {
               );
             if (args.kind === "unblock")
               state.blocks = state.blocks.filter((v) => v.UserID !== args.id);
+            if (args.kind === "block") state.blocks.push({ UserID: args.id, UserNick: "屏蔽测试用户" });
             return;
           }
           if (command === "open_official") {
@@ -578,6 +610,8 @@ try {
   assert.ok(imagePost.compose.elements.some((element) => element.type === 3 && element.topicId === 4030));
   assert.ok(imagePost.compose.elements.some((element) => element.type === 2 && element.content === "微软商店" && element.link === "https://apps.microsoft.com/detail/fixture"));
   assert.equal(await fixture.evaluate(() => Object.values(window.__fixture.circleDrafts).filter(Boolean).length), 0);
+  const accountNavigation = await checkAccountNavigation(fixture);
+  const replyProfiles = await checkReplyProfiles(fixture);
   await fixture
     .getByRole("button", { name: "设置", exact: true })
     .last()
@@ -617,7 +651,7 @@ try {
   assert.equal(await fixture.evaluate(() => window.__fixture.calls.filter((call) => call.command === "circle_action").length), writesBeforeReadonly);
   await fixture.getByRole("button", { name: "我的", exact: true }).click();
   await fixture.getByRole("button", { name: "返回账号首页" }).click();
-  const stream = await fixture.locator(".account-content .profile-stream").boundingBox();
+  const stream = await fixture.locator(".account-home .profile-stream").boundingBox();
   assert.ok(stream.height >= 380, `Profile content needs usable height, got ${stream.height}`);
   await fixture.screenshot({ path: "test-results/account-desktop.png" });
   for (const [name, kind] of [["之家商城", "mall"], ["我的资产", "assets"], ["金币任务", "tasks"], ["我的投稿", "contributions"], ["帮助与反馈", "feedback"]]) {
@@ -650,6 +684,8 @@ try {
   );
   assert.deepEqual(errors, []);
   report.fixtures = {
+    ...accountNavigation,
+    ...replyProfiles,
     cloudFavoritePagination: "pass",
     cloudFavoriteRemoval: "pass",
     blacklistFilterAndUnblock: "pass",
