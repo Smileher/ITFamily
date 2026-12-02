@@ -4,6 +4,7 @@ import { chromium } from "playwright";
 import { defaultSettings } from "../src/types.ts";
 import { checkAccountNavigation } from "./account-navigation.mjs";
 import { checkReplyProfiles } from "./reply-profiles.mjs";
+import { checkCommentFixes } from "./comment-fixes.mjs";
 
 const base = process.env.ITHOME_TEST_URL || "http://127.0.0.1:5173";
 const browser = await chromium.launch({ headless: true, channel: "msedge" });
@@ -50,6 +51,7 @@ try {
   fixture.on("pageerror", (error) => errors.push(error.message));
   const imageBytes = await fs.readFile("src-tauri/icons/32x32.png");
   await fixture.route("https://avatar.ithome.com/**", (route) => route.fulfill({ body: imageBytes, contentType: "image/png" }));
+  await fixture.route("https://img.ithome.com/app/emotion/imgs/**", (route) => route.fulfill({ body: imageBytes, contentType: "image/png" }));
   await fixture.route("https://qimg.ithome.com/newfiles/circle-render.png*", (route) => route.fulfill({ body: imageBytes, contentType: "image/png" }));
   await fixture.addInitScript(
     ({ defaults, imageBase64 }) => {
@@ -169,7 +171,7 @@ try {
             state.calls.push({ command, ...args });
             if (state.unavailableProfile && args.kind === "profile" && args.id === 3) throw new Error("该用户资料不可见");
             if (args.kind === "profile") return { nickname: "界面测试账号", rank: 57, regtime: "2020-01-01T00:00:00", iplocation: "测试区域", commentcount: 2, newquancontentcount: 0, newquancommentcount: 0 };
-            if (state.navigationFixtures && args.kind === "replies") return { list: [{ id: 901, contentId: 77, contents: [{ type: 0, content: "精确回帖定位测试" }] }] };
+            if (state.navigationFixtures && args.kind === "replies") return { list: [{ id: state.commentFixRoot ? 900 : 901, contentId: 77, contents: [{ type: 0, content: "精确回帖定位测试" }] }] };
             if (state.navigationFixtures && args.kind === "posts") return { list: [{ id: 77, contents: [{ type: 0, content: "主题帖返回测试" }] }] };
             if (state.navigationFixtures && args.kind === "comments") return [{ news: { id: 1000, title: "公开主页原文" }, comment: comment(8123, 1) }];
             return { list: [], current: 1, pageSize: 20, total: 0 };
@@ -188,6 +190,10 @@ try {
               stale: false,
               savedAt: Date.now() / 1000,
             };
+          if (command === "get_comments" && state.commentFixFixtures) {
+            const root = { ...comment(8000, 1), children: [comment(8001, 1)] };
+            return { newsId: 1000, canComment: true, comments: [root, { ...root, id: 8002, children: [] }], hotComments: [root] };
+          }
           if (command === "get_comments")
             return {
               newsId: 1000,
@@ -200,6 +206,7 @@ try {
             };
           if (command === "get_children") {
             state.calls.push({ command, ...args });
+            if (state.commentFixFixtures) return { comment: { ...comment(8000, 1), children: [comment(8001, 1)] } };
             if (state.targetMode === "error") throw new Error("模拟评论接口失败");
             if (state.targetMode === "deleted") return [];
             const target = comment(args.comment, state.targetMode === "blocked" ? 2 : 1);
@@ -226,7 +233,7 @@ try {
             if (state.failCircleImage) throw { message: "模拟图片上传失败，草稿已保留" };
             return { url: "https://qimg.ithome.com/newfiles/circle-render.png", width: 32, height: 32 };
           }
-          if (command === "open_external") { state.calls.push({ command, ...args }); return; }
+          if (command === "open_external" || command === "check_for_updates") { state.calls.push({ command, ...args }); return; }
           if (command === "message_data") {
             if (args.kind === "unread") return { totalCount: 3 };
             if (args.kind === "conversations") return [{ id: 1, anotherUserId: -1, summary: "系统消息测试摘要", lastTime: "2026-11-24T12:00:00", notReadMessageCount: 1, anotherUserBaseInfoModel: { id: -1, userNick: "通知测试" } }];
@@ -244,10 +251,15 @@ try {
             ], pictures: [{ src: "https://qimg.ithome.com/newfiles/circle-render.png", alt: "账号 小尾巴设置" }], support: 2, voteStatus: 0, starStatus: 0, commentCount: 1, createTime: "2026-11-24T12:00:00" };
             if (args.kind === "floor") {
               state.calls.push({ command, ...args });
+              if (state.commentFixFixtures) return { data: { comment: { ...post, id: 900, replyComments: [{ ...post, id: 901 }] } } };
               if (state.targetMode === "error") throw new Error("模拟回帖接口失败");
               return { data: { comment: { ...post, id: 78, replyComments: state.targetMode === "deleted" ? [] : [{ ...post, id: args.id, user: { id: state.targetMode === "blocked" ? 2 : 1, userNick: "定位的回帖作者" }, contents: [{ type: 0, content: "精确回帖定位测试" }] }] } }, stale: false, savedAt: Date.now() / 1000 };
             }
             const replyFixture = state.replyProfileFixtures ? { replyUser: { id: 3, userNick: "圈子回复对象" }, replyComments: [{ ...post, id: 79, replyUser: { id: 4, userNick: "楼中楼回复对象" } }] } : {};
+            if (args.kind === "comments" && state.commentFixFixtures) {
+              const root = { ...post, id: 900, replyCount: 1, contents: [{ type: 0, content: "同文不同 ID[微笑]" }], replyComments: [{ ...post, id: 901 }] };
+              return { data: { list: [root, root, { ...root, id: 902, replyCount: 0, replyComments: [] }], total: 3 } };
+            }
             const data = args.kind === "detail" ? post : args.kind === "comments" ? { list: [{ ...post, ...replyFixture, id: 78, floorStr: "1楼", contents: [{ type: 0, content: "圈子评论测试" }] }], total: 1 } : { list: [{ feedType: 7, feedContent: { data: Array.from({ length: 10 }, (_, index) => ({ id: 4030 + index, name: index ? `布局测试话题 ${index + 1}` : "真实协议测试话题", logo: "https://qimg.ithome.com/newfiles/circle-render.png" })) } }, { feedType: 2, feedContent: post }], leftCount: 0 };
             return { data, stale: false, savedAt: Date.now() / 1000 };
           }
@@ -612,6 +624,7 @@ try {
   assert.equal(await fixture.evaluate(() => Object.values(window.__fixture.circleDrafts).filter(Boolean).length), 0);
   const accountNavigation = await checkAccountNavigation(fixture);
   const replyProfiles = await checkReplyProfiles(fixture);
+  const commentFixes = await checkCommentFixes(fixture);
   await fixture
     .getByRole("button", { name: "设置", exact: true })
     .last()
@@ -643,6 +656,11 @@ try {
     await fixture.locator(".settings-sections").getByRole("button", { name, exact: false }).click();
     await fixture.screenshot({ path: 'test-results/settings-' + name + '.png' });
   }
+  assert.deepEqual(await fixture.locator(".about-links button").allTextContents(), ["产品网站", "检查更新"], "aboutWebsiteAndUpdate: expose one website and the update action");
+  await fixture.getByRole("button", { name: "产品网站", exact: true }).click();
+  assert.ok(await fixture.evaluate(() => window.__fixture.calls.some(call => call.command === "open_external" && call.url === "https://smileher.github.io/ITHomeDesktop/")), "aboutWebsiteAndUpdate: opens GitHub Pages");
+  await fixture.getByRole("button", { name: "检查更新", exact: true }).click();
+  assert.ok(await fixture.evaluate(() => window.__fixture.calls.some(call => call.command === "check_for_updates")), "aboutWebsiteAndUpdate: uses the channel-aware native action");
   const writesBeforeReadonly = await fixture.evaluate(() => window.__fixture.calls.filter((call) => call.command === "circle_action").length);
   await fixture.getByRole("button", { name: "圈子", exact: true }).click();
   assert.equal(await fixture.getByRole("button", { name: "发帖", exact: true }).isDisabled(), true);
@@ -686,6 +704,8 @@ try {
   report.fixtures = {
     ...accountNavigation,
     ...replyProfiles,
+    ...commentFixes,
+    aboutWebsiteAndUpdate: "pass",
     cloudFavoritePagination: "pass",
     cloudFavoriteRemoval: "pass",
     blacklistFilterAndUnblock: "pass",

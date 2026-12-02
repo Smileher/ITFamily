@@ -66,6 +66,7 @@ function CircleReply({
   actionBusy,
   readOnly,
   onTopic,
+  excludedId,
 }: {
   post: CirclePost;
   contentId: number;
@@ -76,6 +77,7 @@ function CircleReply({
   actionBusy: boolean;
   readOnly: boolean;
   onTopic: (topic: CircleTopic) => void;
+  excludedId?: number;
 }) {
   const [replies, setReplies] = useState(post.replyComments || []);
   const [busy, setBusy] = useState(false);
@@ -116,7 +118,7 @@ function CircleReply({
         <Button size="small" appearance="subtle" disabled={actionBusy || readOnly} onClick={() => onReply(post)}>回复</Button>
       </div>
       {replies
-        .filter((reply) => !blockedIds.has(reply.user?.id))
+        .filter((reply) => reply.id !== excludedId && !blockedIds.has(reply.user?.id))
         .map((reply) => (
           <div className="circle-reply" key={reply.id} data-circle-comment-id={reply.id}>
             <Identity post={reply} />
@@ -347,16 +349,7 @@ export default function CircleView({
       if (!Array.isArray(value.data.list))
         throw new Error("圈子评论响应格式已变化");
       setComments((current) =>
-        append
-          ? [
-              ...new Map(
-                [...current, ...value.data.list].map((comment) => [
-                  comment.id,
-                  comment,
-                ]),
-              ).values(),
-            ]
-          : value.data.list,
+        [...new Map([...(append ? current : []), ...value.data.list].map((comment) => [comment.id, comment])).values()],
       );
       setCommentPage(next);
       setCommentMore(
@@ -641,11 +634,13 @@ export default function CircleView({
                   {target && <CircleReply key={target.id} post={target} contentId={selected.id} onImage={onImage} blockedIds={blockedIds} onReply={startCompose} onVote={(post) => void interact("vote-comment", post)} actionBusy={actionBusy} readOnly={readOnly} onTopic={(value) => { setSelected(null); setTopic(value); }} />}
                 </div>}
                 {comments
-                  .filter((post) => !blockedIds.has(post.user?.id))
+                  // The located reply is already shown above; keep distinct IDs even when their text matches.
+                  .filter((post) => post.id !== target?.id && !blockedIds.has(post.user?.id))
                   .map((post) => (
                     <CircleReply
                       key={post.id}
                       post={post}
+                      excludedId={target?.id}
                       contentId={selected.id}
                       onImage={onImage}
                       blockedIds={blockedIds}

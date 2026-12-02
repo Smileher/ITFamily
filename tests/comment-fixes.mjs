@@ -1,0 +1,57 @@
+import assert from "node:assert/strict";
+
+// Synthetic IPC only. The identical text on different IDs represents real repeated submissions.
+export async function checkCommentFixes(page) {
+  await page.evaluate(() => { window.__fixture.commentFixFixtures = true; });
+  await page.getByRole("button", { name: "我的", exact: true }).click();
+  await page.getByRole("button", { name: "返回账号首页", exact: true }).click();
+  await page.getByRole("button", { name: "刷新个人主页", exact: true }).click();
+  await page.locator(".profile-entry").first().getByRole("button", { name: "查看此评论", exact: true }).click();
+  await page.locator('.located-comment [data-comment-id="8000"]').waitFor();
+  assert.equal(await page.locator('[data-comment-id="8000"]').count(), 1, "locatedNewsCommentOnce: root is not repeated in hot/all comments");
+  assert.equal(await page.locator('[data-comment-id="8001"]').count(), 1, "locatedNewsCommentOnce: descendants appear once with the located root");
+  assert.equal(await page.locator('[data-comment-id="8002"]').count(), 1, "locatedNewsCommentOnce: equal text with a different ID survives");
+  await page.locator('.comments').getByRole("button", { name: "写评论", exact: true }).click();
+  const draft = page.getByRole("textbox", { name: "评论草稿", exact: true });
+  await draft.fill("前后");
+  await draft.evaluate((element) => element.setSelectionRange(1, 1));
+  await page.getByRole("button", { name: "表情", exact: true }).click();
+  const smile = page.getByRole("group", { name: "官方表情" }).getByRole("button", { name: "微笑", exact: true });
+  await smile.locator("img").waitFor();
+  assert.equal(await smile.innerText(), "", "newsEmojiImagePicker: buttons display images instead of labels");
+  await smile.click();
+  assert.equal(await draft.inputValue(), "前[微笑]后", "newsEmojiImagePicker: official token is inserted at the cursor");
+  await page.getByRole("button", { name: "取消评论", exact: true }).click();
+  await page.getByRole("button", { name: "返回我的", exact: true }).click();
+  await page.locator(".profile-entry").nth(1).getByRole("button", { name: "查看此评论", exact: true }).click();
+  await page.locator('.located-comment [data-comment-id="8001"]').waitFor();
+  assert.equal(await page.locator('[data-comment-id="8001"]').count(), 1, "locatedNewsCommentOnce: nested target is removed from both ordinary trees");
+  await page.getByRole("button", { name: "返回我的", exact: true }).click();
+  await page.getByRole("button", { name: "回帖0", exact: true }).click();
+  await page.locator(".profile-entry").first().getByRole("button", { name: "查看此评论", exact: true }).click();
+  await page.locator('.located-comment [data-circle-comment-id="901"]').waitFor();
+  assert.equal(await page.locator('[data-circle-comment-id="901"]').count(), 1, "locatedCircleReplyOnce: nested target is excluded from its ordinary floor");
+  assert.equal(await page.locator('[data-circle-comment-id="900"]').count(), 1, "locatedCircleReplyOnce: duplicate IDs within the first page are merged");
+  assert.equal(await page.locator('[data-circle-comment-id="902"]').count(), 1, "locatedCircleReplyOnce: distinct IDs with identical content are retained");
+  await page.locator('[data-circle-comment-id="900"]').scrollIntoViewIfNeeded();
+  await page.locator('[data-circle-comment-id="900"] > .circle-copy .official-emoji img').waitFor();
+  await page.locator('[data-circle-comment-id="900"] > .circle-counts').getByRole("button", { name: "回复", exact: true }).click();
+  await page.getByRole("button", { name: "表情", exact: true }).click();
+  const circleSmile = page.getByRole("group", { name: "官方表情" }).getByRole("button", { name: "微笑", exact: true });
+  await circleSmile.locator("img").waitFor();
+  assert.equal(await circleSmile.innerText(), "", "circleEmojiImagePicker: picker uses images");
+  await circleSmile.click();
+  assert.equal(await page.getByRole("textbox", { name: "圈子草稿", exact: true }).inputValue(), "[微笑]", "circleEmojiImagePicker: inserts the official token");
+  await page.getByRole("button", { name: "暂存并关闭", exact: true }).click();
+  await page.getByRole("button", { name: "返回我的", exact: true }).click();
+  await page.evaluate(() => { window.__fixture.commentFixRoot = true; });
+  await page.getByRole("button", { name: "刷新个人主页", exact: true }).click();
+  await page.locator(".profile-entry").first().getByRole("button", { name: "查看此评论", exact: true }).click();
+  await page.locator('.located-comment [data-circle-comment-id="900"]').waitFor();
+  assert.equal(await page.locator('[data-circle-comment-id="900"]').count(), 1, "locatedCircleReplyOnce: located root appears once");
+  assert.equal(await page.locator('[data-circle-comment-id="901"]').count(), 1, "locatedCircleReplyOnce: root descendants are not repeated");
+  await page.getByRole("button", { name: "返回我的", exact: true }).click();
+  await page.evaluate(() => { window.__fixture.commentFixFixtures = false; });
+  await page.getByRole("button", { name: "我的草稿", exact: true }).click();
+  return Object.fromEntries(["locatedNewsCommentOnce", "locatedCircleReplyOnce", "newsEmojiImagePicker", "circleEmojiImagePicker"].map(name => [name, "pass"]));
+}

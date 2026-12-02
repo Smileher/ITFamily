@@ -12,6 +12,7 @@ import type { CSSProperties } from "react";
 import CachedImage from "./CachedImage";
 import officialEmojis from "../emoji.json";
 import UserAvatar from "./UserAvatar";
+import EmojiPicker from "./EmojiPicker";
 
 export interface DraftSnapshot {
   id: number;
@@ -74,6 +75,7 @@ function Thread({
   loggedIn,
   readOnly = false,
   blockedIds,
+  excludedId,
 }: {
   comment: OfficialComment;
   article: Article;
@@ -85,6 +87,7 @@ function Thread({
   loggedIn: boolean;
   readOnly?: boolean;
   blockedIds: Set<number>;
+  excludedId?: number;
 }) {
   const [children, setChildren] = useState(comment.children || []);
   const [expanded, setExpanded] = useState(false);
@@ -97,7 +100,7 @@ function Thread({
     const timer = setTimeout(() => setFeedback(null), 900);
     return () => clearTimeout(timer);
   }, [feedback]);
-  const visibleChildren = children.filter((child) => !blockedIds.has(child.userInfo?.id));
+  const visibleChildren = children.filter((child) => child.id !== excludedId && !blockedIds.has(child.userInfo?.id));
   const knownChildren = expanded ? visibleChildren : visibleChildren.slice(0, 3);
   useEffect(() => {
     setVote({ support: comment.support || 0, against: comment.against || 0, type: comment.voteStatus || 0 });
@@ -256,6 +259,7 @@ function Thread({
               loggedIn={loggedIn}
               readOnly={readOnly}
               blockedIds={blockedIds}
+              excludedId={excludedId}
             />
           ))}
         {(comment.expandCount! > children.length ||
@@ -348,6 +352,7 @@ export default function Comments({
   const [sending, setSending] = useState(false);
   const [saved, setSaved] = useState(false);
   const [composing, setComposing] = useState(false);
+  const [showEmojis, setShowEmojis] = useState(false);
   const sendPending = useRef(false);
   const context = useRef(0);
   const generation = useRef(0);
@@ -624,18 +629,19 @@ export default function Comments({
       {!!page?.hotComments?.length && (
         <div className="hot-comments">
           <h3 className="comment-section-title">热门评论</h3>
-          {page.hotComments.filter((comment) => !blockedIds.has(comment.userInfo?.id)).map((comment) => (
+          {page.hotComments.filter((comment) => comment.id !== target?.id && !blockedIds.has(comment.userInfo?.id)).map((comment) => (
             <Thread key={comment.id} comment={comment} article={article}
               onReply={(value) => void changeReply(value)} onError={onError}
-              onImage={onImage} onLogin={onLogin} loggedIn={!!profile.id} readOnly={readOnly} blockedIds={blockedIds} />
+              onImage={onImage} onLogin={onLogin} loggedIn={!!profile.id} readOnly={readOnly} blockedIds={blockedIds} excludedId={target?.id} />
           ))}
         </div>
       )}
       {page && <h3 className="comment-section-title all-comments">全部评论 <span>{article.item.comments || 0}</span></h3>}
-      {list.filter((comment) => !blockedIds.has(comment.userInfo?.id)).map((comment) => (
+      {list.filter((comment) => comment.id !== target?.id && !blockedIds.has(comment.userInfo?.id)).map((comment) => (
         <Thread
           key={comment.id}
           comment={comment}
+          excludedId={target?.id}
           article={article}
           onReply={(c) => void changeReply(c)}
           onError={onError}
@@ -698,6 +704,14 @@ export default function Comments({
             }
           }}
         />
+        <div className="composer-emoji-tools"><Button size="small" disabled={!allowed || sending || saved || readOnly} aria-expanded={showEmojis} onClick={() => setShowEmojis(!showEmojis)}>表情</Button></div>
+        {showEmojis && <EmojiPicker disabled={!allowed || sending || saved || readOnly} onSelect={(emoji) => {
+          const start = input.current?.selectionStart ?? body.length;
+          const end = input.current?.selectionEnd ?? start;
+          edit(body.slice(0, start) + emoji + body.slice(end));
+          setShowEmojis(false);
+          requestAnimationFrame(() => { input.current?.focus(); input.current?.setSelectionRange(start + emoji.length, start + emoji.length); });
+        }} />}
         <div className="composer-footer">
           <span className="muted tiny" role="status">
             {draftStatus || page?.ruleHint || "愿每句评论都带来思考"}

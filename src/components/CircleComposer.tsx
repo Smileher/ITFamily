@@ -5,7 +5,7 @@ import { errorText } from "../domain";
 import { circleTextElements, readCircleDraft } from "../circle-compose";
 import type { CircleAttachment, CircleDraft } from "../circle-compose";
 import type { CircleTopic } from "../types";
-import officialEmojis from "../emoji.json";
+import EmojiPicker from "./EmojiPicker";
 
 const emptyDraft = (): CircleDraft => ({ version: 1, body: "", images: [], bigImage: false });
 export default function CircleComposer({ id, reply, name, topics, initialTopic, account, readOnly, registerFlush, onClose, onSent }: {
@@ -194,9 +194,9 @@ export default function CircleComposer({ id, reply, name, topics, initialTopic, 
         <input ref={input} type="file" aria-label="添加圈子图片" hidden multiple accept="image/png,image/jpeg,image/gif,image/webp" disabled={disabled}
           onChange={(event) => { const files = Array.from(event.target.files || []); event.target.value = ""; void addImages(files); }} />
       </div>
-      {panel === "emoji" && <div className="circle-compose-emojis">{Object.keys(officialEmojis).slice(0, 24).map((emoji) => <Button key={emoji} size="small" disabled={disabled} onClick={() => {
-        edit({ ...draftRef.current, body: draftRef.current.body + `[${emoji}]` }); setPanel("");
-      }}>{emoji}</Button>)}</div>}
+      {panel === "emoji" && <EmojiPicker disabled={disabled} onSelect={(token) => {
+        edit({ ...draftRef.current, body: draftRef.current.body + token }); setPanel("");
+      }} />}
       {panel === "link" && <div className="circle-compose-link">
         <Input aria-label="链接文字" placeholder="链接文字（可选）" value={linkTitle} disabled={disabled} onChange={(_, data) => setLinkTitle(data.value)} />
         <Input aria-label="链接地址" placeholder="https://…" value={linkUrl} disabled={disabled} onChange={(_, data) => setLinkUrl(data.value)} />
