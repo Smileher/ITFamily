@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button } from "@fluentui/react-components";
-import { ArrowDownloadRegular, ArrowUpRightRegular, CheckmarkCircleRegular, ColorRegular, TextFontRegular, PersonRegular, StorageRegular, InfoRegular, TagRegular, AlertRegular } from "@fluentui/react-icons";
+import { ArrowSyncRegular, ArrowUpRightRegular, CheckmarkCircleRegular, ColorRegular, TextFontRegular, PersonRegular, StorageRegular, InfoRegular, TagRegular, AlertRegular } from "@fluentui/react-icons";
 import { backend } from "../bridge";
 import { bytesLabel, errorText } from "../domain";
 import type { Profile, Settings, Stats } from "../types";
@@ -119,9 +119,10 @@ export default function SettingsView({ settings, channel, version, onChange, onR
           <div className="about-card"><img src={appLogo} className="app-logo" alt="客户端图标" /><div><strong>IT之家第三方客户端</strong><p>v{version} · {channel === "store" ? "Microsoft Store 版" : channel === "preview" ? "浏览器预览" : "独立分发版"}</p></div></div>
           <p className="about-note">本应用为第三方、非官方作品，与 IT之家及软媒无隶属关系。资讯、评论及相关品牌归原权利人所有。</p>
           <div className="about-links">
-            {([ ["产品网站", "https://smileher.github.io/ITHomeDesktop/", ArrowUpRightRegular], ["版本与下载", "https://github.com/smileher/ITHomeDesktop/releases", ArrowDownloadRegular], ["问题反馈", "https://github.com/smileher/ITHomeDesktop/issues", InfoRegular] ] as const).map(([title, url, Icon]) => <Button key={title} icon={<Icon />} onClick={() => void backend.external(url).catch((error) => onError(errorText(error)))}>{title}</Button>)}
+            <Button icon={<ArrowUpRightRegular />} onClick={() => void backend.external("https://smileher.github.io/ITHomeDesktop/").catch((error) => onError(errorText(error)))}>产品网站</Button>
+            <Button icon={<ArrowSyncRegular />} onClick={() => void backend.checkUpdates().catch((error) => onError(errorText(error)))}>检查更新</Button>
           </div>
-          <div className="muted about-update"><CheckmarkCircleRegular />{channel === "store" ? "此版本由 Microsoft Store 管理更新。" : "后续版本可在下载页面获取；应用内自动更新尚未启用。"}</div>
+          <div className="muted about-update"><CheckmarkCircleRegular />{channel === "store" ? "检查更新将打开 Microsoft Store，在商店获取此应用的更新。" : "检查更新将打开产品网站，可下载新版便携包。"}</div>
         </>}
       </div>
     </div>

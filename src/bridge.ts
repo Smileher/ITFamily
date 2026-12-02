@@ -423,6 +423,10 @@ export const backend = {
     if (native) return invoke("open_external", { url });
     window.open(url, "_blank", "noopener,noreferrer");
   },
+  async checkUpdates(): Promise<void> {
+    if (native) return invoke("check_for_updates");
+    return this.external("https://smileher.github.io/ITHomeDesktop/#download");
+  },
   async image(url: string): Promise<string> {
     if (!native) return url;
     return convertFileSrc(await invoke<string>("cache_image", { url }));

@@ -589,6 +589,18 @@ async fn save_image(
     Ok(true)
 }
 #[tauri::command]
+fn check_for_updates(window: tauri::Webview, app: AppHandle) -> Result<()> {
+    local(&window)?;
+    // Keep the Store URI fixed to this application's own product identity.
+    let url = if option_env!("ITHOME_STORE_BUILD") == Some("1") {
+        "ms-windows-store://pdp/?productid=9PL7J9WNJTJC"
+    } else {
+        "https://smileher.github.io/ITHomeDesktop/#download"
+    };
+    app.opener().open_url(url, None::<&str>).map_err(AppError::storage)
+}
+
+#[tauri::command]
 fn open_external(window: tauri::Webview, app: AppHandle, url: String) -> Result<()> {
     local(&window)?;
     let parsed = Url::parse(&url).map_err(AppError::storage)?;
@@ -897,6 +909,7 @@ pub fn run() {
             cache_image,
             save_image,
             open_external,
+            check_for_updates,
             open_article_video,
             open_official,
             sync_login,
