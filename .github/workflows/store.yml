@@ -1,14 +1,16 @@
 name: Store upload package
 on:
+  push:
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       identity:
         description: 'New app identity name from Partner Center'
-        required: true
+        required: false
         type: string
       publisher:
         description: 'Publisher CN from Partner Center'
-        required: true
+        required: false
         type: string
 permissions:
   contents: read
@@ -28,11 +30,21 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc,aarch64-pc-windows-msvc
       - run: pnpm install --frozen-lockfile
+      - name: Validate Store identity
+        shell: pwsh
+        env:
+          ITHOME_MSIX_IDENTITY: ${{ inputs.identity || vars.ITHOME_MSIX_IDENTITY }}
+          ITHOME_MSIX_PUBLISHER: ${{ inputs.publisher || vars.ITHOME_MSIX_PUBLISHER }}
+        run: |
+          if (!$env:ITHOME_MSIX_IDENTITY -or !$env:ITHOME_MSIX_PUBLISHER) {
+            throw 'Set this app''s ITHOME_MSIX_IDENTITY and ITHOME_MSIX_PUBLISHER repository variables, or provide them in workflow_dispatch.'
+          }
+      - run: node scripts/check-version.mjs
       - name: Build Store packages
         shell: pwsh
         env:
-          ITHOME_MSIX_IDENTITY: ${{ inputs.identity }}
-          ITHOME_MSIX_PUBLISHER: ${{ inputs.publisher }}
+          ITHOME_MSIX_IDENTITY: ${{ inputs.identity || vars.ITHOME_MSIX_IDENTITY }}
+          ITHOME_MSIX_PUBLISHER: ${{ inputs.publisher || vars.ITHOME_MSIX_PUBLISHER }}
         run: ./scripts/build-store.ps1 -AllArchitectures
       - uses: actions/upload-artifact@v4
         with:

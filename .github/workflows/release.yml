@@ -33,7 +33,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Validate release versions
         run: node scripts/check-version.mjs
-      - name: Build installer and portable archive
+      - name: Build Windows portable archive
         shell: pwsh
         env:
           ASSET_ARCH: ${{ matrix.architecture }}
@@ -41,9 +41,46 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: windows-${{ matrix.architecture }}
-          path: src-tauri/target/release-assets/${{ matrix.architecture }}/*.*
+          path: |
+            src-tauri/target/release-assets/${{ matrix.architecture }}/*_portable.zip
+            src-tauri/target/release-assets/${{ matrix.architecture }}/SHA256SUMS.txt
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: release-mac-arm64-${{ hashFiles('src-tauri/Cargo.lock') }}
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/check-version.mjs
+      - name: Build Apple Silicon DMG
+        run: pnpm tauri build --target aarch64-apple-darwin --bundles dmg --ci -- --locked
+      - name: Prepare Mac release assets
+        run: |
+          VERSION=$(node -p 'JSON.parse(require("fs").readFileSync("package.json","utf8")).version')
+          mkdir -p mac-assets
+          cp src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg "mac-assets/ITHomeDesktop_${VERSION}_mac_arm64.dmg"
+          cd mac-assets
+          shasum -a 256 *.dmg > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-arm64
+          path: mac-assets/*
   publish:
-    needs: build
+    needs: [build, mac]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -55,5 +92,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION=$(node -p 'JSON.parse(require("fs").readFileSync("package.json","utf8")).version')
-          cat artifacts/windows-*/SHA256SUMS.txt > artifacts/SHA256SUMS.txt
-          gh release create "v$VERSION" --verify-tag --prerelease --title "ITHome Desktop $VERSION Preview" --notes-file "docs/releases/$VERSION.md" artifacts/windows-*/*.exe artifacts/windows-*/*.zip artifacts/SHA256SUMS.txt
+          cat artifacts/windows-*/SHA256SUMS.txt artifacts/mac-arm64/SHA256SUMS.txt > artifacts/SHA256SUMS.txt
+          gh release create "v$VERSION" --verify-tag --prerelease --title "ITHome Desktop $VERSION Preview" --notes-file "docs/releases/$VERSION.md" artifacts/windows-*/*.zip artifacts/mac-arm64/*.dmg artifacts/SHA256SUMS.txt

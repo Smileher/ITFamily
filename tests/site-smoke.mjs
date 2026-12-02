@@ -50,6 +50,12 @@ try {
   for (const route of ["/", "/en/", "/privacy.html"]) {
     await page.goto(url + route);
     assert.ok(await page.locator("h1").innerText());
+    if (route !== "/privacy.html") {
+      assert.equal(await page.locator(".download-option").count(), 4, "platformDownloads: two Windows ZIPs, one Apple Silicon Mac and Store");
+      assert.equal(await page.locator('.store-download').getAttribute('href'), "https://apps.microsoft.com/detail/9PL7J9WNJTJC", "platformDownloads: own Store product identity");
+      assert.equal(await page.locator('a[href$="_setup.exe"]').count(), 0, "platformDownloads: no installer download");
+      assert.match(await page.locator(".download-options").innerText(), /Apple Silicon/);
+    }
     for (const width of [1280, 768, 375, 320]) {
       await page.setViewportSize({ width, height: 900 });
       assert.equal(

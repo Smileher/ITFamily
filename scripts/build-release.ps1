@@ -7,7 +7,7 @@ $previousStoreBuild = $env:ITHOME_STORE_BUILD
 Push-Location $root
 try {
   $env:ITHOME_STORE_BUILD = $null
-  & node node_modules/@tauri-apps/cli/tauri.js build --target $target --bundles nsis --ci -- --locked
+  & node node_modules/@tauri-apps/cli/tauri.js build --target $target --no-bundle --ci -- --locked
   if ($LASTEXITCODE -ne 0) { throw 'Desktop build failed.' }
   $version = (Get-Content -LiteralPath 'package.json' -Raw -Encoding UTF8 | ConvertFrom-Json).version
   $output = Join-Path $root "src-tauri/target/release-assets/$Architecture"
@@ -18,8 +18,7 @@ try {
   [IO.File]::WriteAllText((Join-Path $stage '使用说明.txt'), $notice, [Text.UTF8Encoding]::new($false))
   $zip = Join-Path $output "ITHomeDesktop_${version}_${Architecture}_portable.zip"
   Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force
-  Get-ChildItem -LiteralPath "src-tauri/target/$target/release/bundle/nsis" -Filter "*_${version}_*-setup.exe" | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $output "ITHomeDesktop_${version}_${Architecture}_setup.exe") -Force }
-  $checksums = Get-ChildItem -LiteralPath $output -File | Where-Object Extension -In '.zip','.exe' | ForEach-Object { "$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)" }
+  $checksums = @("$((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant())  $([IO.Path]::GetFileName($zip))")
   [IO.File]::WriteAllLines((Join-Path $output 'SHA256SUMS.txt'), [string[]]$checksums, [Text.UTF8Encoding]::new($false))
   Write-Output $output
 } finally { $env:ITHOME_STORE_BUILD = $previousStoreBuild; Pop-Location }
