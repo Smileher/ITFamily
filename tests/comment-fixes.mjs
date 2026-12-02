@@ -18,6 +18,7 @@ export async function checkCommentFixes(page) {
   await page.getByRole("button", { name: "表情", exact: true }).click();
   const smile = page.getByRole("group", { name: "官方表情" }).getByRole("button", { name: "微笑", exact: true });
   await smile.locator("img").waitFor();
+  assert.equal(await smile.locator("img").getAttribute("src"), "https://img.ithome.com/app/emotion/imgs/rm_e_weixiao.png", "newsEmojiImagePicker: uses the official smile image");
   assert.equal(await smile.innerText(), "", "newsEmojiImagePicker: buttons display images instead of labels");
   await smile.click();
   assert.equal(await draft.inputValue(), "前[微笑]后", "newsEmojiImagePicker: official token is inserted at the cursor");
@@ -39,6 +40,7 @@ export async function checkCommentFixes(page) {
   await page.getByRole("button", { name: "表情", exact: true }).click();
   const circleSmile = page.getByRole("group", { name: "官方表情" }).getByRole("button", { name: "微笑", exact: true });
   await circleSmile.locator("img").waitFor();
+  assert.equal(await circleSmile.locator("img").getAttribute("src"), "https://img.ithome.com/app/emotion/imgs/rm_e_weixiao.png", "circleEmojiImagePicker: uses the official smile image");
   assert.equal(await circleSmile.innerText(), "", "circleEmojiImagePicker: picker uses images");
   await circleSmile.click();
   assert.equal(await page.getByRole("textbox", { name: "圈子草稿", exact: true }).inputValue(), "[微笑]", "circleEmojiImagePicker: inserts the official token");
