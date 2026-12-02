@@ -12,6 +12,9 @@ if ([string]::IsNullOrWhiteSpace($IdentityName) -or [string]::IsNullOrWhiteSpace
 $sdk = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
 $makeAppx = Get-ChildItem -LiteralPath $sdk -Directory | Where-Object Name -Match '^\d+\.\d+\.\d+\.\d+$' | Sort-Object { [version]$_.Name } -Descending | ForEach-Object { Join-Path $_.FullName 'x64/makeappx.exe' } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
 if (!$makeAppx) { throw 'Windows SDK MakeAppx.exe is required.' }
+$makePri = Join-Path (Split-Path -Parent $makeAppx) 'makepri.exe'
+if (!(Test-Path -LiteralPath $makePri -PathType Leaf)) { throw 'Windows SDK MakePRI.exe is required for transparent taskbar icons.' }
+Add-Type -AssemblyName System.Drawing
 $previousStoreBuild = $env:ITHOME_STORE_BUILD
 Push-Location $root
 try {
@@ -34,6 +37,24 @@ try {
     New-Item -ItemType Directory -Path (Join-Path $stage 'Assets') -Force | Out-Null
     Copy-Item -LiteralPath "src-tauri/target/$($target.Target)/release/ithome-desktop.exe" -Destination (Join-Path $stage 'ITHomeDesktop.exe')
     foreach ($logo in @('StoreLogo.png','Square44x44Logo.png','Square150x150Logo.png')) { Copy-Item -LiteralPath "src-tauri/icons/$logo" -Destination (Join-Path $stage "Assets/$logo") }
+    # Unplated variants prevent Windows from painting an accent-color square behind the rounded icon.
+    $sourceIcon = [Drawing.Bitmap]::new((Join-Path $root 'src-tauri/icons/icon.png'))
+    try {
+      foreach ($size in @(16, 20, 24, 30, 32, 36, 40, 44, 48, 60, 64, 72, 80, 96, 256)) {
+        $bitmap = [Drawing.Bitmap]::new($size, $size, [Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        $graphics = [Drawing.Graphics]::FromImage($bitmap)
+        try {
+          $graphics.Clear([Drawing.Color]::Transparent)
+          $graphics.InterpolationMode = [Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+          $graphics.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::HighQuality
+          $graphics.PixelOffsetMode = [Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+          $graphics.DrawImage($sourceIcon, 0, 0, $size, $size)
+          foreach ($variant in @('', '_altform-unplated', '_altform-lightunplated')) {
+            $bitmap.Save((Join-Path $stage "Assets/Square44x44Logo.targetsize-${size}${variant}.png"), [Drawing.Imaging.ImageFormat]::Png)
+          }
+        } finally { $graphics.Dispose(); $bitmap.Dispose() }
+      }
+    } finally { $sourceIcon.Dispose() }
     $safeIdentity = [Security.SecurityElement]::Escape($IdentityName)
     $safePublisher = [Security.SecurityElement]::Escape($Publisher)
     $manifest = @"
@@ -48,6 +69,11 @@ try {
 </Package>
 "@
     [IO.File]::WriteAllText((Join-Path $stage 'AppxManifest.xml'), $manifest, [Text.UTF8Encoding]::new($false))
+    $priConfig = Join-Path $output "priconfig-$($target.Architecture).xml"
+    & $makePri createconfig /cf $priConfig /dq zh-CN /pv 10.0.0 /o
+    if ($LASTEXITCODE -ne 0) { throw 'MakePRI configuration failed.' }
+    & $makePri new /pr $stage /cf $priConfig /mn (Join-Path $stage 'AppxManifest.xml') /of (Join-Path $stage 'resources.pri') /o
+    if ($LASTEXITCODE -ne 0) { throw 'MakePRI icon indexing failed.' }
     $package = Join-Path $packages "ITHomeDesktop_${version}_$($target.Architecture).msix"
     & $makeAppx pack /d $stage /p $package /o
     if ($LASTEXITCODE -ne 0) { throw 'MSIX validation or packing failed.' }
