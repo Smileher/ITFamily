@@ -24,6 +24,8 @@ tokio = { version = "1", features = ["sync", "time"] }
 rusqlite = { version = "0.38", features = ["bundled"] }
 sha2 = "0.10"
 des = "0.8"
+aes-gcm = "0.10.3"
+keyring = { version = "3.6.3", default-features = false, features = ["apple-native", "windows-native"] }
 scraper = { version = "0.26", default-features = false }
 url = "2"
 

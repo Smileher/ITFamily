@@ -4,6 +4,7 @@ use crate::{
     store::atomic_write,
 };
 use serde::{Deserialize, Serialize};
+use aes_gcm::{aead::{Aead, Payload, rand_core::{OsRng, RngCore}}, Aes256Gcm, KeyInit, Nonce};
 use std::{
     collections::BTreeMap,
     fs,
@@ -151,8 +152,59 @@ pub fn cookie_header(cookies: &[SessionCookie], url: &Url) -> String {
         .join("; ")
 }
 
-#[cfg(windows)]
+const SESSION_HEADER: &[u8] = b"ITHS\x01";
+
+fn encryption_error() -> AppError {
+    AppError::new("encryption", "会话加密或解密失败，请重新登录；未使用明文保存")
+}
+
+fn session_key(entry: &keyring::Entry, create: bool) -> Result<Vec<u8>> {
+    match entry.get_secret() {
+        Ok(key) if key.len() == 32 => Ok(key),
+        Err(keyring::Error::NoEntry) if create => {
+            let mut key = vec![0; 32];
+            OsRng.try_fill_bytes(&mut key).map_err(|_| encryption_error())?;
+            entry.set_secret(&key).map_err(|_| encryption_error())?;
+            Ok(key)
+        }
+        _ => Err(encryption_error()),
+    }
+}
+
+// Both desktop platforms use AES-GCM; only the key lives in the OS credential store.
+fn protect_with_key(bytes: &[u8], encrypt: bool, key: &[u8]) -> Result<Vec<u8>> {
+    let cipher = Aes256Gcm::new_from_slice(key).map_err(|_| encryption_error())?;
+    if encrypt {
+        let mut nonce = [0; 12];
+        OsRng.try_fill_bytes(&mut nonce).map_err(|_| encryption_error())?;
+        let encrypted = cipher.encrypt(Nonce::from_slice(&nonce), Payload { msg: bytes, aad: SESSION_HEADER })
+            .map_err(|_| encryption_error())?;
+        Ok([SESSION_HEADER, nonce.as_slice(), encrypted.as_slice()].concat())
+    } else {
+        // Check the whole envelope before slicing, including the 16-byte authentication tag.
+        if !bytes.starts_with(SESSION_HEADER) || bytes.len() < SESSION_HEADER.len() + 12 + 16 {
+            return Err(encryption_error());
+        }
+        let start = SESSION_HEADER.len();
+        cipher.decrypt(Nonce::from_slice(&bytes[start..start + 12]), Payload { msg: &bytes[start + 12..], aad: SESSION_HEADER })
+            .map_err(|_| encryption_error())
+    }
+}
+
 pub fn protect(bytes: &[u8], encrypt: bool) -> Result<Vec<u8>> {
+    if !encrypt && !bytes.starts_with(SESSION_HEADER) {
+        // Read existing Windows DPAPI sessions; the next save writes the shared format.
+        #[cfg(windows)]
+        return legacy_protect(bytes, false);
+        #[cfg(not(windows))]
+        return Err(encryption_error());
+    }
+    let entry = keyring::Entry::new("com.smileher.ithomedesktop", "session-key-v1").map_err(|_| encryption_error())?;
+    protect_with_key(bytes, encrypt, &session_key(&entry, encrypt)?)
+}
+
+#[cfg(windows)]
+fn legacy_protect(bytes: &[u8], encrypt: bool) -> Result<Vec<u8>> {
     use windows_sys::Win32::{
         Foundation::LocalFree,
         Security::Cryptography::{
@@ -202,13 +254,6 @@ pub fn protect(bytes: &[u8], encrypt: bool) -> Result<Vec<u8>> {
         LocalFree(output.pbData as *mut _);
     }
     Ok(result)
-}
-#[cfg(not(windows))]
-pub fn protect(_: &[u8], _: bool) -> Result<Vec<u8>> {
-    Err(AppError::new(
-        "unsupported",
-        "当前版本仅支持 Windows 加密会话",
-    ))
 }
 
 pub fn collect_cookies(
@@ -268,9 +313,45 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn dpapi_roundtrip_and_invalid_ciphertext() {
-        let encrypted = protect(b"private cookie", true).unwrap();
+        let encrypted = legacy_protect(b"private cookie", true).unwrap();
         assert_ne!(encrypted, b"private cookie");
         assert_eq!(protect(&encrypted, false).unwrap(), b"private cookie");
         assert!(protect(b"invalid", false).is_err());
+    }
+    #[test]
+    fn shared_session_cipher_authenticates_large_sessions_and_randomizes_nonces() {
+        let session = vec![b'x'; 8192];
+        let key = [17; 32];
+        let encrypted = protect_with_key(&session, true, &key).unwrap();
+        assert!(encrypted.starts_with(SESSION_HEADER));
+        assert_eq!(protect_with_key(&encrypted, false, &key).unwrap(), session);
+        assert_ne!(encrypted, protect_with_key(&session, true, &key).unwrap());
+        assert!(protect_with_key(&encrypted, false, &[18; 32]).is_err());
+        assert!(protect_with_key(&session, true, &[17; 31]).is_err());
+        let empty = protect_with_key(b"", true, &key).unwrap();
+        assert!(protect_with_key(&empty, false, &key).unwrap().is_empty());
+        for index in [0, SESSION_HEADER.len(), encrypted.len() - 1] {
+            let mut changed = encrypted.clone();
+            changed[index] ^= 1;
+            assert!(protect_with_key(&changed, false, &key).is_err());
+        }
+        for length in 0..SESSION_HEADER.len() + 12 + 16 {
+            assert!(protect_with_key(&encrypted[..length], false, &key).is_err());
+        }
+    }
+    #[cfg(any(windows, target_os = "macos"))]
+    #[test]
+    fn native_credential_key_is_reused_and_missing_key_is_not_recreated_on_read() {
+        let unique = format!("test-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos());
+        let entry = keyring::Entry::new("com.smileher.ithomedesktop.tests", &unique).unwrap();
+        assert!(session_key(&entry, false).is_err());
+        let key = session_key(&entry, true).unwrap();
+        assert_eq!(key.len(), 32);
+        assert_eq!(session_key(&entry, true).unwrap(), key);
+        assert_eq!(session_key(&entry, false).unwrap(), key);
+        entry.set_secret(&[1, 2, 3]).unwrap();
+        assert!(session_key(&entry, true).is_err());
+        entry.delete_credential().unwrap();
+        assert!(session_key(&entry, false).is_err());
     }
 }
