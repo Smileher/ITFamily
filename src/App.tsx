@@ -122,6 +122,8 @@ export default function App() {
   const [favoritesRefresh, setFavoritesRefresh] = useState(0);
   const [unreadBadges, setUnreadBadges] = useState({ comments: 0, posts: 0, messages: 0 });
   const [notificationStatus, setNotificationStatus] = useState("");
+  const [settingsStartPage, setSettingsStartPage] = useState<"notifications">();
+  const [savingBackgroundNotice, setSavingBackgroundNotice] = useState(false);
   const [messageTab, setMessageTab] = useState<"conversations" | "news-replies" | "circle-replies">("conversations");
   const markViewed = useCallback((kind: "news-replies" | "circle-replies" | "conversation") => {
     setUnreadBadges((value) => ({ ...value, ...(kind === "news-replies" ? { comments: 0 } : kind === "circle-replies" ? { posts: 0 } : {}) }));
@@ -180,7 +182,8 @@ export default function App() {
   }, []);
   const notificationOpen = useRef<(target: string) => void>(() => {});
   notificationOpen.current = (target) => {
-    if (/^news:\d+$/.test(target)) { void navigate("news").then(() => openArticle(Number(target.slice(5)))); }
+    if (target === "settings:notifications") { void navigate("settings").then(() => setSettingsStartPage("notifications")); }
+    else if (/^news:\d+$/.test(target)) { void navigate("news").then(() => openArticle(Number(target.slice(5)))); }
     else {
       const tab = target.slice(9);
       if (["conversations", "news-replies", "circle-replies"].includes(tab)) setMessageTab(tab as typeof messageTab);
@@ -292,30 +295,36 @@ export default function App() {
     if (!ready) return;
     setUnreadBadges({ comments: 0, posts: 0, messages: 0 });
     let live = true;
-    let busy = false;
+    let unlisten: (() => void) | undefined;
+    const apply = (value: Awaited<ReturnType<typeof backend.noticeStatus>>) => {
+      if (!live || value.account !== undefined && value.account !== profile.id) return;
+      setUnreadBadges(value.badges);
+      setNotificationStatus(value.notificationError || (settingsRef.current.notificationsEnabled ? "后台约每两分钟检查；首次开启不补发历史通知" : "系统通知已关闭，窗口打开时仍同步未读数"));
+    };
     const sync = async () => {
-      if (busy) return;
-      busy = true;
-      try {
-        const value = await backend.noticeSync();
-        if (!live) return;
-        setUnreadBadges(value.badges);
-        setNotificationStatus(value.notificationError || (settingsRef.current.notificationsEnabled ? "运行期间约每两分钟同步；首次开启不推送历史内容" : "通知已关闭，未读红点仍会同步"));
-      } catch (e) { if (live) setNotificationStatus(errorText(e)); }
-      finally { busy = false; }
+      try { apply(await backend.noticeStatus()); }
+      catch (e) { if (live) setNotificationStatus(errorText(e)); }
     };
     void sync();
-    const timer = setInterval(() => void sync(), 120_000);
+    if (native) void listen<Awaited<ReturnType<typeof backend.noticeStatus>>>("notice-update", (event) => apply(event.payload))
+      .then((dispose) => { if (live) unlisten = dispose; else dispose(); })
+      .catch((e) => { if (live) setNotificationStatus(errorText(e)); });
     window.addEventListener("focus", sync);
-    return () => { live = false; clearInterval(timer); window.removeEventListener("focus", sync); };
+    return () => { live = false; unlisten?.(); window.removeEventListener("focus", sync); };
   }, [ready, profile.id, settings.notificationsEnabled, settings.notifyNews, settings.notifyReplies, settings.notifyMessages]);
   useEffect(() => {
-    if (!native) return;
-    const subscription = listen<string>("notification-open", (event) => {
-      notificationOpen.current(event.payload);
-    });
-    return () => { void subscription.then((unlisten) => unlisten()); };
-  }, []);
+    if (!native || !ready) return;
+    let live = true;
+    let unlisten: (() => void) | undefined;
+    const open = async () => {
+      const target = await backend.takeNotificationTarget();
+      if (live && target) notificationOpen.current(target);
+    };
+    void listen("notification-open", () => { void open().catch((e) => { if (live) setError(errorText(e)); }); })
+      .then(async (dispose) => { if (!live) { dispose(); return; } unlisten = dispose; await open(); })
+      .catch((e) => { if (live) setError(errorText(e)); });
+    return () => { live = false; unlisten?.(); };
+  }, [ready]);
   useEffect(() => {
     const preventShortcuts = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase();
@@ -387,7 +396,7 @@ export default function App() {
         try {
           await flush.current();
           await settingsQueue.current;
-          await getCurrentWindow().destroy();
+          await backend.closeMain();
         } catch (e) {
           setError("关闭前保存失败：" + errorText(e));
           closing.current = false;
@@ -561,6 +570,7 @@ export default function App() {
     };
   }, [ready, view, channel]);
   async function navigate(next: View) {
+    if (next === "settings") setSettingsStartPage(undefined);
     try {
       await flush.current();
       setSourceReading(null);
@@ -620,6 +630,14 @@ export default function App() {
       setSettingsStatus("保存失败");
       setError(errorText(e));
     });
+  }
+  async function acknowledgeBackground(keep: boolean) {
+    setSavingBackgroundNotice(true);
+    try {
+      patchSettings({ backgroundNoticeSeen: true, backgroundNotifications: keep });
+      await settingsQueue.current;
+    } catch { /* The settings queue already reports the save failure. */ }
+    finally { setSavingBackgroundNotice(false); }
   }
   async function resetSettings() {
     const task = settingsQueue.current
@@ -1038,6 +1056,7 @@ export default function App() {
               onLogin={openLogin}
               onBlacklist={() => { setAccountTab("blacklist"); void navigate("profile"); }}
               notificationStatus={notificationStatus}
+              initialCategory={settingsStartPage}
             />
           ) : officialView ? (
             <MessageCenter key={profile.id} profile={profile} onLogin={openLogin} onImage={showImage} initialTab={messageTab} onRead={markViewed} readOnly={settings.readOnly}
@@ -1129,6 +1148,22 @@ export default function App() {
           　v{version}
         </span>
       </footer>
+      <Dialog open={native && ready && settings.notificationsEnabled && settings.backgroundNotifications && !settings.backgroundNoticeSeen}
+        onOpenChange={(_, data) => { if (!data.open && !savingBackgroundNotice) void acknowledgeBackground(true); }}>
+        <DialogSurface className="background-notice-dialog"><DialogBody>
+          <DialogTitle><span className="background-notice-symbol"><AlertRegular /></span>关掉窗口，也能收到消息</DialogTitle>
+          <DialogContent>
+            <p className="background-notice-lead">后台通知已默认开启，阅读窗口不必一直开着。</p>
+            <div className="background-notice-details">
+              <div><CheckmarkRegular /><p><strong>网页关闭，轻量后台继续</strong><span>关闭窗口后释放网页资源，仅保留占用少量内存的后台进程，检查新闻、回复和消息。</span></p></div>
+              <div><AlertRegular /><p><strong>官方选定的新闻，账号里的新消息</strong><span>约每两分钟检查；账号消息需要登录，首次开启不补发历史通知。</span></p></div>
+              <div><DismissRegular /><p><strong>随时可以完全退出</strong><span>在托盘或菜单栏选择“退出客户端”即可停止通知，也可在设置中关闭后台运行。</span></p></div>
+            </div>
+            <p className="background-notice-note">不随系统自动启动。系统权限与专注模式会影响通知展示，实际内存占用随运行状态变化。</p>
+          </DialogContent>
+          <DialogActions><Button disabled={savingBackgroundNotice} onClick={() => void acknowledgeBackground(false)}>关闭窗口时退出</Button><Button appearance="primary" disabled={savingBackgroundNotice} onClick={() => void acknowledgeBackground(true)}>知道了，保持开启</Button></DialogActions>
+        </DialogBody></DialogSurface>
+      </Dialog>
       <Dialog
         open={login}
         onOpenChange={(_, data) => {

@@ -21,11 +21,16 @@ pub struct Settings {
     pub circle_grid: bool,
     pub validate_session_on_start: bool,
     pub device_tail_mode: String,
+    #[serde(default = "default_true")]
     pub notifications_enabled: bool,
+    #[serde(default = "default_true")]
+    pub background_notifications: bool,
+    pub background_notice_seen: bool,
     #[serde(default = "default_true")]
     pub notify_news: bool,
     #[serde(default = "default_true")]
     pub notify_replies: bool,
+    #[serde(default = "default_true")]
     pub notify_messages: bool,
 }
 fn default_true() -> bool { true }
@@ -50,10 +55,12 @@ impl Default for Settings {
             circle_grid: true,
             validate_session_on_start: true,
             device_tail_mode: "official".into(),
-            notifications_enabled: false,
+            notifications_enabled: true,
+            background_notifications: true,
+            background_notice_seen: false,
             notify_news: true,
             notify_replies: true,
-            notify_messages: false,
+            notify_messages: true,
         }
     }
 }
@@ -80,18 +87,35 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn old_settings_keep_existing_preferences_and_disable_new_notifications() {
+    fn old_settings_keep_preferences_and_receive_notification_defaults() {
         let settings: super::Settings = serde_json::from_str(r#"{"theme":"dark","rememberLogin":true,"fontSize":19}"#).unwrap();
         assert_eq!(settings.theme, "dark");
         assert!(settings.remember_login);
         assert_eq!(settings.font_size, 19);
         assert_eq!(settings.device_tail_mode, "official");
-        assert!(!settings.notifications_enabled);
+        assert!(settings.notifications_enabled && settings.background_notifications);
+        assert!(settings.notify_messages);
+        assert!(!settings.background_notice_seen);
         assert!(settings.notify_news && settings.notify_replies);
         assert!(settings.validate().is_ok());
         let mut invalid = settings;
         invalid.device_tail_mode = "arbitrary phone".into();
         assert!(invalid.validate().is_err());
+    }
+    #[test]
+    fn saved_notification_opt_out_is_preserved() {
+        let settings: super::Settings = serde_json::from_str(r#"{"notificationsEnabled":false,"notifyNews":false,"notifyReplies":false,"notifyMessages":false}"#).unwrap();
+        assert!(!settings.notifications_enabled);
+        assert!(!settings.notify_news && !settings.notify_replies && !settings.notify_messages);
+        assert!(settings.background_notifications);
+    }
+    #[test]
+    fn background_choice_and_intro_acknowledgment_round_trip() {
+        let settings: super::Settings = serde_json::from_str(r#"{"backgroundNotifications":false,"backgroundNoticeSeen":true}"#).unwrap();
+        let stored = serde_json::to_value(&settings).unwrap();
+        assert_eq!(stored["backgroundNotifications"], false);
+        assert_eq!(stored["backgroundNoticeSeen"], true);
+        assert_eq!(stored["notificationsEnabled"], true);
     }
 }
 

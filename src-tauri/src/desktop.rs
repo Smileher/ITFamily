@@ -38,7 +38,7 @@ fn toast_xml(title: &str, body: &str, image: Option<&str>, target: &str, logo: &
 
 #[cfg(windows)]
 pub fn show_notice(app: &tauri::AppHandle, title: &str, body: &str, image: Option<&str>, target: &str) -> Result<()> {
-    use tauri::{Emitter, Manager};
+    use tauri::Manager;
     use windows::{core::{w, HSTRING, IInspectable}, Data::Xml::Dom::XmlDocument, Foundation::TypedEventHandler,
         UI::Notifications::{NotificationSetting, ToastNotification, ToastNotificationManager},
         Win32::{System::Registry::{RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ}, UI::Shell::SetCurrentProcessExplicitAppUserModelID}};
@@ -80,8 +80,7 @@ pub fn show_notice(app: &tauri::AppHandle, title: &str, body: &str, image: Optio
     let handle = app.clone();
     let target = target.to_owned();
     toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(move |_, _| {
-        if let Some(main) = handle.get_window("main") { let _ = main.show(); let _ = main.set_focus(); }
-        let _ = handle.emit("notification-open", &target);
+        crate::background::show_main(&handle, Some(target.clone()));
         Ok(())
     })).map_err(AppError::storage)?;
     notifier.Show(&toast).map_err(|_| AppError::new("notification", "Windows 未能显示通知，请检查通知权限"))?;
@@ -89,7 +88,14 @@ pub fn show_notice(app: &tauri::AppHandle, title: &str, body: &str, image: Optio
     ACTIVE.with(|items| { let mut items = items.borrow_mut(); items.push_back(toast); while items.len() > 12 { items.pop_front(); } });
     Ok(())
 }
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub fn show_notice(app: &tauri::AppHandle, title: &str, body: &str, _: Option<&str>, target: &str) -> Result<()> {
+    use tauri_plugin_notification::NotificationExt;
+    // Desktop notification attachments vary by platform; macOS keeps the text and navigation.
+    app.notification().builder().title(title).body(body).extra("target", target).show()
+        .map_err(|error| AppError::new("notification", format!("macOS 通知发送失败：{error}")))
+}
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn show_notice(_: &tauri::AppHandle, _: &str, _: &str, _: Option<&str>, _: &str) -> Result<()> {
     Err(AppError::new("notification", "此构建暂不支持系统通知"))
 }
@@ -123,6 +129,20 @@ pub fn share_article(_: &tauri::Window, _: String, _: String) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn news_image_is_hero_and_logo_stays_in_app_icon_slot() {
+        let value = super::toast_xml("新闻", "摘要", Some("file:///C:/news.jpg"), "news:123", "file:///C:/logo.png");
+        assert!(value.contains("<image placement=\"hero\" src=\"file:///C:/news.jpg\"/>"));
+        assert!(value.contains("<image placement=\"appLogoOverride\" src=\"file:///C:/logo.png\"/>"));
+        assert_eq!(value.matches("<image ").count(), 2);
+    }
+    #[test]
+    fn notification_without_content_image_has_only_app_logo() {
+        let value = super::toast_xml("回复", "摘要", None, "messages:news-replies", "file:///C:/logo.png");
+        assert!(!value.contains("placement=\"hero\""));
+        assert!(value.contains("<image placement=\"appLogoOverride\" src=\"file:///C:/logo.png\"/>"));
+        assert_eq!(value.matches("<image ").count(), 1);
+    }
     #[test]
     fn toast_content_cannot_inject_markup_or_activation() {
         let value = super::toast_xml("A&B<标题>", "<script>bad</script>", Some("file:///C:/a&b.png"), "news:1\"bad", "file:///C:/logo&app.png");

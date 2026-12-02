@@ -669,6 +669,62 @@
 .settings-version { padding: 22px 14px; color: var(--muted); font-size: 11px; line-height: 1.9; }
 .settings-content { min-width: 0; }
 .settings-content > h2 { margin: 0 0 5px; font-size: 21px; }
+.notification-overview { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px 14px; margin: 18px 0; padding: 22px; border: 1px solid var(--border); border-radius: 12px; background: linear-gradient(125deg, var(--accent-soft), var(--paper) 85%); }
+.notification-overview-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; color: var(--accent); background: var(--paper); font-size: 25px; }
+.notification-overview .eyebrow { font-size: 11px; letter-spacing: .06em; }
+.notification-overview h3 { margin: 5px 0 8px; font-size: 21px; line-height: 1.4; }
+.notification-overview p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.8; }
+.notification-state { grid-column: 2; display: inline-flex; align-items: center; justify-self: start; gap: 7px; font-size: 12px; color: var(--muted); }
+.notification-state i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+.notification-overview.is-enabled .notification-state { color: var(--accent); }
+.notification-overview.is-enabled .notification-state i { background: var(--accent); }
+.notification-flow { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; padding-top: 17px; margin-top: 3px; border-top: 1px solid color-mix(in srgb, var(--accent) 13%, transparent); color: var(--muted); font-size: 12px; }
+.notification-flow b { color: var(--accent); font-weight: 400; }
+.notification-section-title { margin: 26px 0 12px; font-size: 15px; }
+.notification-account-note { display: flex; align-items: flex-start; gap: 10px; margin: 14px 2px 24px; color: var(--muted); font-size: 12px; line-height: 1.8; }
+.notification-account-note > svg { flex: 0 0 auto; margin-top: 3px; font-size: 17px; }
+.notification-account-note p { flex: 1; margin: 0; }
+.notification-account-note > button { flex: 0 0 auto; }
+.notification-test-panel { padding: 20px; border: 1px solid var(--border); border-radius: 12px; background: var(--hover); }
+.notification-test-heading { display: flex; gap: 10px; align-items: flex-start; }
+.notification-test-heading > svg { margin-top: 1px; color: var(--accent); font-size: 21px; flex: 0 0 auto; }
+.notification-test-heading h3 { margin: 0 0 6px; font-size: 15px; }
+.notification-test-heading p, .notification-test-status, .notification-test-warning { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.8; }
+.notification-test-controls { display: flex; align-items: flex-end; gap: 14px; margin-top: 18px; }
+.notification-test-controls label { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 7px; color: var(--muted); font-size: 12px; }
+.notification-test-controls select { width: 100%; max-width: none; }
+.notification-test-controls > button { flex: 0 0 auto; min-height: 34px; }
+.notification-delay { display: flex; align-items: center; gap: 8px; margin: 15px 0 9px; font-size: 12px; color: var(--ink); cursor: pointer; }
+.notification-delay input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
+.notification-test-warning { margin: 8px 0; color: var(--accent); }
+.notification-footnote { margin: 18px 2px 0; color: var(--muted); font-size: 12px; line-height: 1.8; }
+.notification-footnote p { margin: 5px 0; }
+.setting-switch:disabled { opacity: .4; cursor: not-allowed; }
+.background-notice-dialog { width: min(540px, calc(100vw - 32px)) !important; border-radius: 16px !important; background: var(--paper) !important; }
+.background-notice-dialog .fui-DialogTitle { display: flex; flex-direction: column; gap: 17px; font-size: 23px; }
+.background-notice-symbol { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 15px; color: var(--accent); background: var(--accent-soft); font-size: 28px; }
+.background-notice-lead { margin: 12px 0 22px; color: var(--muted); font-size: 14px; line-height: 1.8; }
+.background-notice-details { display: flex; flex-direction: column; gap: 19px; }
+.background-notice-details > div { display: flex; align-items: flex-start; gap: 12px; }
+.background-notice-details svg { flex: 0 0 auto; margin-top: 3px; color: var(--accent); font-size: 19px; }
+.background-notice-details p { margin: 0; line-height: 1.75; }
+.background-notice-details strong { display: block; margin-bottom: 3px; color: var(--ink); font-size: 14px; font-weight: 600; }
+.background-notice-details span, .background-notice-note { color: var(--muted); font-size: 12px; }
+.background-notice-note { margin: 22px 0 8px; line-height: 1.8; }
+.background-notice-dialog .fui-DialogActions { margin-top: 15px; }
+@media (max-width: 620px) {
+  .notification-overview { padding: 17px; grid-template-columns: 34px minmax(0, 1fr); gap: 10px; }
+  .notification-overview-icon { width: 34px; height: 34px; border-radius: 11px; font-size: 21px; }
+  .notification-overview h3 { font-size: 18px; }
+  .notification-flow { gap: 6px 9px; font-size: 11px; }
+  .notification-account-note { flex-wrap: wrap; }
+  .notification-account-note > button { margin-left: 27px; }
+  .notification-test-panel { padding: 16px; }
+  .notification-test-controls { flex-wrap: wrap; }
+  .notification-test-controls label { flex-basis: 100%; }
+  .background-notice-dialog .fui-DialogContent { max-height: 65dvh; overflow-y: auto; }
+  .background-notice-dialog .fui-DialogActions { display: flex; flex-wrap: wrap; }
+}
 .settings-description { color: var(--muted); font-size: 12px; margin: 0 0 17px; }
 .app .setting-group { background: var(--paper); border: 1px solid var(--border); border-radius: 12px; padding: 0 18px; }
 .app .setting-row { min-height: 67px; padding: 12px 0; gap: 18px; flex-wrap: nowrap; }

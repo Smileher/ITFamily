@@ -140,7 +140,8 @@ try {
         },
         async invoke(command, args = {}) {
           if (command === "embedded_official" || command === "share_article") { state.calls.push({ command, ...args }); return; }
-          if (command === "notice_sync") return { badges: { ...state.badges }, notificationError: "" };
+          if (command === "notice_sync" || command === "notice_status") return { badges: { ...state.badges }, notificationError: "" };
+          if (command === "take_notification_target") return null;
           if (command === "badge_counts") return { ...state.badges };
           if (command === "message_read") {
             state.calls.push({ command, ...args });
@@ -329,7 +330,7 @@ try {
         },
       };
     },
-    { defaults: { ...defaultSettings, validateSessionOnStart: false }, imageBase64: imageBytes.toString("base64") },
+    { defaults: { ...defaultSettings, validateSessionOnStart: false, backgroundNoticeSeen: true }, imageBase64: imageBytes.toString("base64") },
   );
   await fixture.goto(base);
   await fixture.locator(".comment-thread").first().waitFor();

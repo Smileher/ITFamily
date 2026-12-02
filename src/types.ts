@@ -18,6 +18,8 @@ export interface Settings {
   validateSessionOnStart: boolean;
   deviceTailMode: "official" | "windows" | "detected";
   notificationsEnabled: boolean;
+  backgroundNotifications: boolean;
+  backgroundNoticeSeen: boolean;
   notifyNews: boolean;
   notifyReplies: boolean;
   notifyMessages: boolean;
@@ -174,10 +176,12 @@ export const defaultSettings: Settings = {
   circleGrid: true,
   validateSessionOnStart: true,
   deviceTailMode: "official",
-  notificationsEnabled: false,
+  notificationsEnabled: true,
+  backgroundNotifications: true,
+  backgroundNoticeSeen: false,
   notifyNews: true,
   notifyReplies: true,
-  notifyMessages: false,
+  notifyMessages: true,
 };
 export const channels = [
   { id: "news", name: "最新" },

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Button } from "@fluentui/react-components";
 import { ArrowSyncRegular, ArrowUpRightRegular, CheckmarkCircleRegular, ColorRegular, TextFontRegular, PersonRegular, StorageRegular, InfoRegular, TagRegular, AlertRegular } from "@fluentui/react-icons";
-import { backend } from "../bridge";
+import { backend, native } from "../bridge";
+import { listen } from "@tauri-apps/api/event";
 import { bytesLabel, errorText } from "../domain";
 import type { Profile, Settings, Stats } from "../types";
 import appLogo from "../assets/app.svg";
@@ -11,19 +12,34 @@ const categories = [
   ["account", "账号", PersonRegular], ["notifications", "通知", AlertRegular], ["storage", "存储", StorageRegular], ["about", "关于", InfoRegular],
 ] as const;
 type Category = typeof categories[number][0];
-export default function SettingsView({ settings, channel, version, onChange, onReset, onError, onConfirm, profile, onLogin, onBlacklist, notificationStatus }: {
+export default function SettingsView({ settings, channel, version, onChange, onReset, onError, onConfirm, profile, onLogin, onBlacklist, notificationStatus, initialCategory }: {
   settings: Settings; channel: string; version: string;
   onChange: (patch: Partial<Settings>) => void; onReset: () => Promise<void>;
   onError: (text: string) => void; onConfirm: (title: string, action: () => Promise<void>) => void;
   profile: Profile; onLogin: () => void; onBlacklist: () => void;
   notificationStatus?: string;
+  initialCategory?: "notifications";
 }) {
-  const [category, setCategory] = useState<Category>("appearance");
+  const [category, setCategory] = useState<Category>(initialCategory || "appearance");
+  const [testKind, setTestKind] = useState("messages");
+  const [testDelayed, setTestDelayed] = useState(false);
+  const [testBusy, setTestBusy] = useState(false);
+  const [testStatus, setTestStatus] = useState("");
   const [stats, setStats] = useState<Stats | null>(null);
   const [tailPreview, setTailPreview] = useState("正在读取官方预览…");
   const [detectedModel, setDetectedModel] = useState("");
   const reload = () => { void backend.stats().then(setStats).catch((error) => onError(errorText(error))); };
   useEffect(reload, []);
+  useEffect(() => { if (initialCategory) setCategory(initialCategory); }, [initialCategory]);
+  useEffect(() => {
+    if (!native) return;
+    let live = true;
+    let dispose: (() => void) | undefined;
+    void backend.noticeStatus().then((value) => { if (live && value.testResult) setTestStatus(value.testResult); }).catch(() => {});
+    void listen<string>("notification-test-result", (event) => { if (live) setTestStatus(event.payload); })
+      .then((unlisten) => { if (live) dispose = unlisten; else unlisten(); }).catch(() => {});
+    return () => { live = false; dispose?.(); };
+  }, []);
   useEffect(() => {
     if (category !== "account") return;
     let live = true;
@@ -36,11 +52,19 @@ export default function SettingsView({ settings, channel, version, onChange, onR
     return () => { live = false; };
   }, [category, settings.deviceTailMode]);
   const clear = async (kind: "cache" | "history" | "draft") => { await backend.clear(kind); reload(); };
-  function toggle(key: keyof Settings, title: string, description: string) {
+  function toggle(key: keyof Settings, title: string, description: string, disabled = false) {
     return <div className="setting-row" key={key}><div><strong>{title}</strong><p>{description}</p></div>
       <input className="setting-switch" type="checkbox" role="switch" aria-label={title}
-        checked={Boolean(settings[key])} onChange={(event) => onChange({ [key]: event.target.checked })} />
+        checked={Boolean(settings[key])} disabled={disabled} onChange={(event) => onChange({ [key]: event.target.checked })} />
     </div>;
+  }
+  async function sendTest() {
+    setTestBusy(true); setTestStatus("");
+    try {
+      await backend.testNotification(testKind, testDelayed);
+      setTestStatus(testDelayed ? "已安排，8 秒后发送。现在可以关闭窗口；请保持后台通知开启。" : "测试通知已交给系统，请检查通知中心并点击验证跳转。");
+    } catch (error) { setTestStatus(errorText(error)); onError(errorText(error)); }
+    finally { setTestBusy(false); }
   }
   return <section className="settings-page">
     <div className="page-heading"><span className="eyebrow">偏好与管理</span><h1>设置</h1><p>让阅读更适合你</p></div>
@@ -94,15 +118,31 @@ export default function SettingsView({ settings, channel, version, onChange, onR
           </div>
         </>}
         {category === "notifications" && <>
-          <p className="settings-description">同步官方推送内容与未读消息，使用 Windows 图文通知。</p>
-          <div className="setting-group">
-            {toggle("notificationsEnabled", "通知总开关", "程序运行期间约每两分钟同步；退出程序后停止。首次开启只记录当前内容，避免历史通知刷屏")}
-            {toggle("notifyNews", "官方热点推送", "读取官方当日已推送新闻，通知包含标题、摘要及可用图片")}
-            {toggle("notifyReplies", "评论与帖子回复", "官方未读数增加时，提示最新回复；正文可能显示在 Windows 通知中心")}
-            {toggle("notifyMessages", "会话与系统消息", "有新未读时提示；默认只提示有新消息，点击后查看内容")}
-            <div className="setting-row"><div><strong>测试图文通知</strong><p>{notificationStatus || "以 Windows 系统通知权限及免打扰设置为准"}；测试仅发送一条固定示例，不改变总开关</p></div><Button onClick={() => void backend.testNotification().catch((e) => onError(errorText(e)))}>发送测试通知</Button></div>
+          <div className={`notification-overview ${settings.notificationsEnabled ? "is-enabled" : ""}`}>
+            <span className="notification-overview-icon"><AlertRegular /></span>
+            <div><span className="eyebrow">消息，不必一直守着</span><h3>关掉窗口，也不错过新消息</h3><p>同步 IT之家官方选定的新闻与账号未读消息，通过系统通知提醒你。</p></div>
+            <span className="notification-state"><i />{!settings.notificationsEnabled ? "通知已关闭" : settings.backgroundNotifications ? "后台通知已开启" : "仅窗口打开时"}</span>
+            <div className="notification-flow"><span>官方新闻与消息</span><b>→</b><span>轻量后台检查</span><b>→</b><span>系统通知</span></div>
           </div>
-          <p className="about-note">此功能同步官方已推送列表，不接管官方 Android/iOS 推送凭据。通知可在 Windows 通知中心保留；图片不可用时显示文字。</p>
+          <div className="setting-group">
+            {toggle("notificationsEnabled", "通知总开关", "约每两分钟检查一次。首次开启只记录当前内容，不补发历史通知。")}
+            {toggle("backgroundNotifications", "关闭窗口后继续接收通知", "关闭窗口后释放网页，仅保留占用少量内存的轻量后台进程，用于新闻和消息提醒。完全退出客户端后停止。", !settings.notificationsEnabled)}
+          </div>
+          <h3 className="notification-section-title">接收哪些内容</h3>
+          <div className="setting-group">
+            {toggle("notifyNews", "官方热点推送", "由 IT之家服务端选定。Windows 支持标题、摘要及可用图片；macOS 使用文字通知。", !settings.notificationsEnabled)}
+            {toggle("notifyReplies", "评论与帖子回复", "登录后检查新闻评论和圈子回复，未读数增加时提醒；回复摘要可能显示在系统通知中心。", !settings.notificationsEnabled)}
+            {toggle("notifyMessages", "会话与系统消息", "登录后检查官方会话和系统通知的未读数，只提示有新消息，点击后查看正文。", !settings.notificationsEnabled)}
+          </div>
+          <div className="notification-account-note"><InfoRegular /><p>{profile.id ? `当前账号：${profile.nick}。` : "新闻无需登录；回复、会话与系统消息需要登录。"}后台检查不会自动标记已读。尚未确认独立的“@我”通知接口，暂不单独提供此类别。</p>{!profile.id && <Button size="small" onClick={onLogin}>登录账号</Button>}</div>
+          <div className="notification-test-panel">
+            <div className="notification-test-heading"><CheckmarkCircleRegular /><div><h3>试一条，确认能收到</h3><p>检查通知展示、关闭窗口后接收，以及点击通知后的跳转。</p></div></div>
+            <div className="notification-test-controls"><label>测试内容<select className="setting-select" aria-label="通知测试类型" value={testKind} onChange={(event) => setTestKind(event.target.value)}><option value="news">官方新闻</option><option value="news-replies">新闻回复</option><option value="circle-replies">圈子回复</option><option value="messages">会话与系统消息</option></select></label><Button appearance="primary" disabled={testBusy} onClick={() => void sendTest()}>{testBusy ? "正在发送…" : "发送测试通知"}</Button></div>
+            <label className="notification-delay"><input type="checkbox" checked={testDelayed} onChange={(event) => setTestDelayed(event.target.checked)} />8 秒后发送，方便关闭窗口测试</label>
+            {testDelayed && (!settings.notificationsEnabled || !settings.backgroundNotifications) && <p className="notification-test-warning">后台通知当前未开启，关闭窗口会退出客户端，延迟测试也会停止。</p>}
+            <p className="notification-test-status" role="status">{testStatus || "测试通知会标注“测试”。发送本身不改变开关或未读状态，点击后遵循消息中心已读设置；新闻测试读取今日官方推送。"}</p>
+          </div>
+          <div className="notification-footnote"><p>{notificationStatus || "系统通知权限、免打扰及专注模式可能影响展示。"}</p><p>托盘 / 菜单栏可重新打开或完全退出。系统睡眠期间暂停检查，唤醒后继续；实际内存占用随系统与运行状态变化。不随系统自动启动。</p></div>
         </>}
         {category === "storage" && <>
           <p className="settings-description">可下载内容与本机记录分别管理。</p>

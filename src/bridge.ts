@@ -70,9 +70,18 @@ export const backend = {
     const date = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
     return native ? invoke("notice_sync", { date }) : { badges: { comments: 0, posts: 0, messages: 0 }, notificationError: "" };
   },
-  async testNotification(): Promise<void> {
-    if (!native) throw new Error("请在桌面客户端测试 Windows 通知");
-    return invoke("test_notification");
+  async noticeStatus(): Promise<{ account?: number; badges: { comments: number; posts: number; messages: number }; notificationError: string; checkedAt?: number; testResult?: string }> {
+    return native ? invoke("notice_status") : { badges: { comments: 0, posts: 0, messages: 0 }, notificationError: "" };
+  },
+  async takeNotificationTarget(): Promise<string | null> {
+    return native ? invoke("take_notification_target") : null;
+  },
+  async closeMain(): Promise<void> {
+    if (native) await invoke("close_main");
+  },
+  async testNotification(kind = "messages", delayed = false): Promise<void> {
+    if (!native) throw new Error("请在桌面客户端测试系统通知");
+    return invoke("test_notification", { kind, delayed });
   },
   async messageRead(kind: "news-replies" | "circle-replies" | "conversation", id = 0): Promise<void> {
     if (!native) return;
