@@ -139,7 +139,7 @@ export const backend = {
           settings: { ...defaultSettings, ...(localPreview().settings as Partial<Settings>) },
           profile: { id: 0, nick: "" },
           channel: "preview",
-          version: "0.1.9",
+          version: "0.1.10",
           warnings: [],
         };
   },
