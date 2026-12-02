@@ -2,7 +2,7 @@
 
 [中文网站](https://smileher.github.io/ITHomeDesktop/) · [English website](https://smileher.github.io/ITHomeDesktop/en/) · [Downloads](https://github.com/Smileher/ITHomeDesktop/releases)
 
-A third-party Windows desktop client for IT Home, with a focused reading layout, official news and comments, cloud favorites, and persistent drafts.
+A third-party Windows and Apple Silicon macOS desktop client for IT Home, with a focused reading layout, official news and comments, cloud favorites, and persistent drafts.
 
 **This is an independent, unofficial project. It is not affiliated with IT Home or Ruanmei.** Content, comments, and third-party brands belong to their respective owners.
 
@@ -12,10 +12,10 @@ A third-party Windows desktop client for IT Home, with a focused reading layout,
 - Official WeChat / IT Home QR sign-in windows, automatic session sync and encrypted persistence. Phone confirmation and account writes require user validation.
 - Native public circles, topics, post details and replies; official news/post favorites, account comments, posts, following and blacklist management. Account reads have been checked with a real session; account mutation checks use fixtures.
 - Circle text posts, replies, likes and favorites use the official service, with account-scoped local drafts. Automated write checks use fixtures; live publishing requires user validation.
-- Read conversations, official unread totals, news replies and circle replies inside the client. Message content stays in memory; while the app is running, optional two-minute polling can show official news/reply updates as Windows text/image notifications.
+- Read conversations, official unread totals, news replies and circle replies inside the client. Rust checks for updates about every two minutes, including after closing the WebView; the tray restores the window or fully exits. Windows supports news images and macOS supports text notifications.
 - The account hub includes local drafts/history and verified official-page shortcuts for the mall, assets, coin tasks, contributions and profile editing. Notification settings expose news, replies and conversation switches.
 - Source labels follow official responses; there is no custom tail or device impersonation.
-- Microsoft Store packaging is provided. Store identity and review are required before Store distribution.
+- Microsoft Store builds use this application’s own identity; Check for updates opens its Store page.
 
 ## Development
 
@@ -35,8 +35,8 @@ See [project guide](docs/PROJECT_GUIDE.md), [feature status](docs/FEATURES.md), 
 
 ## Distribution
 
-- Microsoft Store: new application identity required; updates managed by the Store.
-- Installer / portable ZIP: GitHub Releases with SHA-256 checksums. In-app updating is planned.
+- Microsoft Store: updates managed by the Store, with an in-app Store update shortcut.
+- Windows x64 / ARM64 portable ZIP and Apple Silicon macOS DMG: GitHub Releases with SHA-256 checksums; Check for updates opens the product website.
 - The portable ZIP does not contain WebView2 and stores data in the user's application data directory.
 
 Application source is MIT licensed. That license does not grant rights to IT Home content, trademarks, or other third-party material.
