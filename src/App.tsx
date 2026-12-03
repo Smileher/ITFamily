@@ -17,7 +17,6 @@ import {
   MessageBar,
   MessageBarBody,
   MessageBarTitle,
-  Spinner,
   Tooltip,
   webDarkTheme,
   webLightTheme,
@@ -331,6 +330,16 @@ export default function App() {
   useEffect(() => {
     document.documentElement.style.colorScheme = dark ? "dark" : "light";
   }, [dark]);
+  useLayoutEffect(() => {
+    const splash = document.getElementById("startup-splash");
+    if (splash) splash.dataset.theme = dark ? "dark" : "light";
+    // Finish after the first feed attempt, including offline/error responses.
+    if (ready && !loading) {
+      splash?.remove();
+      document.getElementById("root")?.removeAttribute("inert");
+      document.getElementById("root")?.removeAttribute("aria-busy");
+    }
+  }, [ready, loading, dark]);
   useEffect(() => {
     let live = true;
     setBlockedIds(new Set());
@@ -1012,7 +1021,7 @@ export default function App() {
               </>}
               {loading && !items.length ? (
                 <div className="loading-center">
-                  <Spinner size="small" label="正在获取资讯" />
+                  <div className="official-loading" role="status"><span className="official-loading-icon" aria-hidden="true" /><span>正在获取资讯</span></div>
                 </div>
               ) : (
                 <>
@@ -1143,7 +1152,7 @@ export default function App() {
             <CircleView key={`${sourceReading.id}:${sourceReading.comment || 0}`} onImage={showImage} initialId={sourceReading.id} initialComment={sourceReading.comment} blockedIds={blockedIds} profile={profile} readOnly={settings.readOnly} onLogin={openLogin} registerFlush={registerFlush} />
           </> : (sourceReading || !["circle", "profile", "settings", "messages"].includes(view)) && (articleLoading ? (
             <div className="loading-center">
-              <Spinner label="正在打开文章" size="small" />
+              <div className="official-loading" role="status"><span className="official-loading-icon" aria-hidden="true" /><span>正在打开文章</span></div>
             </div>
           ) : article ? (
             <>

@@ -76,6 +76,10 @@ fn ensure_main(app: &AppHandle) -> Result<()> {
                 .title(format!("ITFamily · IT之家第三方客户端 · 非官方 · v{}", app.package_info().version))
                 .build().map_err(AppError::storage)?;
             let webview: &tauri::Webview = window.as_ref();
+            #[cfg(windows)]
+            if crate::window_state::restore(&webview.window()).is_err() {
+                eprintln!("窗口位置无法恢复，已使用默认布局");
+            }
             crate::restrict_webview(webview).map_err(AppError::storage)?;
             crate::appearance::apply_saved(&webview.window());
             webview.window().clone()
@@ -107,6 +111,10 @@ fn close_on_main_thread(app: &AppHandle) -> Result<()> {
     crate::diagnostics::record("window_close", serde_json::json!({"background":stay}));
     if stay && app.tray_by_id("background").is_none() {
         return Err(AppError::new("background", "后台入口不可用，请在通知设置中关闭后台运行后重试"));
+    }
+    #[cfg(windows)]
+    if let Some(main) = app.get_window("main") {
+        crate::window_state::save(&main)?;
     }
     crate::embedded::close(app)?;
     for (label, window) in app.webview_windows() {

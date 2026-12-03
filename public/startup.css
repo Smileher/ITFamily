@@ -1,0 +1,55 @@
+/* Artwork and the 0.5s loading rotation come from the official Android package. */
+#startup-splash {
+  --startup-background: #f4f5f7;
+  --startup-foreground: #777;
+  --startup-title: #242424;
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 24px;
+  box-sizing: border-box;
+  background: var(--startup-background);
+  color: var(--startup-foreground);
+  font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif;
+}
+.startup-art { display: flex; flex-direction: column; align-items: center; gap: 20px; }
+.startup-name { margin: 0; color: var(--startup-title); font-size: clamp(36px, 5vw, 48px); font-weight: 700; line-height: 1.15; letter-spacing: .02em; }
+.startup-logo { width: 150px; height: 75px; object-fit: contain; }
+.startup-slogan { width: auto; height: clamp(110px, 28vh, 260px); object-fit: contain; }
+.startup-disclaimer { margin: 0; font-size: 12px; text-align: center; line-height: 1.6; }
+.startup-dark { display: none; }
+.official-loading { display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--muted, var(--startup-foreground, #777)); font-size: 13px; }
+.official-loading-icon {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  background: currentColor;
+  mask: url("/startup/loading.svg") center / contain no-repeat;
+  animation: ithome-loading 0.5s linear infinite;
+}
+@keyframes ithome-loading { to { transform: rotate(360deg); } }
+@media (prefers-color-scheme: dark) {
+  #startup-splash { --startup-background: #1b1b1d; --startup-foreground: #aaa; --startup-title: #f4f4f4; }
+  .startup-light { display: none; }
+  .startup-dark { display: block; }
+}
+#startup-splash[data-theme="dark"] { --startup-background: #1b1b1d; --startup-foreground: #aaa; --startup-title: #f4f4f4; }
+#startup-splash[data-theme="dark"] .startup-light { display: none; }
+#startup-splash[data-theme="dark"] .startup-dark { display: block; }
+#startup-splash[data-theme="light"] { --startup-background: #f4f5f7; --startup-foreground: #777; --startup-title: #242424; }
+#startup-splash[data-theme="light"] .startup-light { display: block; }
+#startup-splash[data-theme="light"] .startup-dark { display: none; }
+@media (max-height: 600px) {
+  #startup-splash { gap: 14px; padding: 16px; }
+  .startup-name { font-size: 32px; }
+  .startup-logo { width: 120px; height: 60px; }
+  .startup-slogan { height: 110px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .official-loading-icon { animation: none; }
+}

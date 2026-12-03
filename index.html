@@ -1,2 +1,19 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="color-scheme" content="light dark"><title>ITFamily · IT之家第三方客户端</title></head><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="color-scheme" content="light dark"><link rel="stylesheet" href="/startup.css"><title>ITFamily · IT之家第三方客户端</title></head>
+<body>
+  <div id="startup-splash" role="status" aria-live="polite" aria-label="正在启动 ITFamily">
+    <p class="startup-name">ITFamily</p>
+    <div class="startup-art" aria-hidden="true">
+      <img class="startup-logo startup-light" src="/startup/splash_logo.png" alt="" width="150" height="75">
+      <img class="startup-logo startup-dark" src="/startup/splash_logo_night.png" alt="" width="150" height="75">
+      <img class="startup-slogan startup-light" src="/startup/splash_slogan.png" alt="" width="70" height="296">
+      <img class="startup-slogan startup-dark" src="/startup/splash_slogan_night.png" alt="" width="70" height="296">
+    </div>
+    <div class="official-loading"><span class="official-loading-icon" aria-hidden="true"></span><span>正在连接 IT之家…</span></div>
+    <p class="startup-disclaimer">IT之家第三方客户端 · 非官方</p>
+  </div>
+  <div id="root" inert aria-busy="true"></div>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+</html>

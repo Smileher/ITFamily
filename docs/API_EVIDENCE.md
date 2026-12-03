@@ -2,6 +2,13 @@
 
 调研日期：2026-11-24。仅列接口地址，不包含访问凭据。
 
+2026-12-03 固定启动首屏素材核验：
+
+- 官方软件下载页 `https://m.ruanmei.com/d/it/` 引用 `https://img.ithome.com/file/js/appua.js`，其中 `androidurl` 指向 `https://imtt.dd.qq.com/16891/apk/864EC1A19FB35F4DC21E480F2DFB4271.apk`。本次实际下载包的 SHA-256 为 `b5a8703fe0e6ebe07d3ed7793cade604b6d8750e61670a182352b3fcd32725d2`。
+- 首屏图片来自该包的 `res/drawable-xxhdpi-v4/splash_logo.png`、`splash_logo_night.png`、`splash_slogan.png`、`splash_slogan_night.png`，原文件复制至 `public/startup/`；加载图标来自 `assets/NewsTemplate/imgs/loading.svg`，原文件也保持不变。
+- `assets/NewsTemplate/css/style.css` 的 `.header .audio .main .play_btn img.loading` 使用 `loading 0.5s linear infinite` 旋转。本客户端复用此图标与转速，随系统减少动态效果设置停用旋转。
+- 按用户确认使用固定首屏：不接入动态节气图片或广告接口，不执行安装包中的脚本。素材随应用打包，首次资讯读取完成或失败后退出启动页，不设置强制停留时间；显示 ITFamily 第三方、非官方标识。
+
 2026-12-03 匿名读取补充：
 
 - 轮播使用 `https://api.ithome.com/json/slide/index` 的实际数组响应，读取 `title`、`image`、`link`、`isad`，保留官方目标和广告标记。

@@ -14,6 +14,8 @@ mod notices;
 mod news;
 mod store;
 mod updater;
+#[cfg(windows)]
+mod window_state;
 
 use api::{canonical_url, Api};
 use auth::{Auth, Session};
@@ -891,6 +893,8 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_notification::init());
     #[cfg(windows)]
     let builder = if option_env!("ITHOME_STORE_BUILD") != Some("1") { builder.plugin(tauri_plugin_updater::Builder::new().build()) } else { builder };
+    #[cfg(windows)]
+    let builder = builder.manage(window_state::WindowMemory::default());
     builder
         .setup(|app| {
             let diagnostic_error = diagnostics::init(app.path().app_local_data_dir()?.join("diagnostics")).err();
@@ -904,6 +908,12 @@ pub fn run() {
                 store::Store::open(app.path().app_local_data_dir()?).map_err(|e| e.message)?,
             );
             let mut warnings = Vec::new();
+            #[cfg(windows)]
+            if let Some(main) = app.get_window("main") {
+                if window_state::restore(&main).is_err() {
+                    warnings.push("窗口位置无法恢复，已使用默认布局".into());
+                }
+            }
             if diagnostic_error.is_some() { warnings.push("诊断日志暂不可用，请检查应用数据目录的写入权限".into()); }
             let auth = Arc::new(Auth::load(&store.root).unwrap_or_else(|error| {
                 warnings.push(error.message);
@@ -935,6 +945,10 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            #[cfg(windows)]
+            if matches!(event, tauri::WindowEvent::Resized(_)) {
+                window_state::resized(window);
+            }
             if let tauri::WindowEvent::ThemeChanged(theme) = event {
                 appearance::sync_background(window, *theme);
             }
