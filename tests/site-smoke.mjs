@@ -54,7 +54,10 @@ try {
     assert.ok(await page.locator("h1").innerText());
     if (route !== "/privacy.html") {
       assert.equal(await page.getByRole("tab").count(), 3, "platformTabs: Windows, macOS and Linux");
-      assert.equal(await page.locator(".download-option").count(), 5, "platformDownloads: two Windows, one Mac and two Linux packages");
+      assert.equal(await page.locator(".download-option").count(), 7, "platformDownloads: four Windows, one Mac and two Linux packages");
+      assert.equal(await page.locator('.hero-actions a[href="#download"]').count(), 1, "siteDownloadAndFeedback: primary action scrolls to downloads");
+      assert.equal(await page.locator('.hero-actions a[href="https://github.com/Smileher/ITFamily/issues"]').count(), 1, "siteDownloadAndFeedback: feedback opens issues");
+      assert.equal(await page.locator('.release-highlight strong').innerText(), await page.locator('.download-version strong').innerText(), "siteLatestReleaseProminent: hero and downloads agree");
       assert.equal(await page.locator("#download-windows").isVisible(), true);
       assert.equal(await page.locator("#download-mac").isVisible(), false);
       await page.getByRole("tab", { name: "Linux", exact: true }).click();
@@ -69,13 +72,17 @@ try {
       await page.getByRole("tab", { name: "Linux", exact: true }).press("Home");
       assert.equal(await page.getByRole("tab", { name: "Windows", exact: true }).getAttribute("aria-selected"), "true", "platformKeyboard: Home selects Windows");
       assert.equal(await page.locator('.store-download').getAttribute('href'), "https://apps.microsoft.com/detail/9PL7J9WNJTJC", "platformDownloads: own Store product identity");
-      assert.equal(await page.locator('a[href$="_setup.exe"]').count(), 0, "platformDownloads: no installer download");
+      assert.equal(await page.locator('#download-windows .download-option').count(), 4, "platformDownloads: installers and portable archives have separate choices");
       assert.match(await page.title(), /ITFamily/);
       for (const architecture of ["x64", "ARM64"]) {
-        const portable = page.locator(".download-option").filter({ hasText: `Windows ${architecture}` });
+        const portable = page.locator(".download-option").filter({ hasText: `Windows ${architecture}` }).filter({ hasText: /便携|Portable/ });
         const portableHref = await portable.getAttribute("href");
         if (portableHref) assert.ok(portableHref.endsWith(`_${architecture.toLowerCase()}_portable.zip`) && /\/ITFamily_\d+\.\d+\.\d+_/.test(portableHref), "portableDownloadBrand: matching architecture and ITFamily package");
         else assert.match(await portable.innerText(), /暂未发布|Not released yet/, "portableDownloadUnavailable: honest availability");
+        const installer = page.locator(".download-option").filter({ hasText: `Windows ${architecture}` }).filter({ hasText: /安装版|Installer/ });
+        const installerHref = await installer.getAttribute("href");
+        if (installerHref) assert.ok(installerHref.endsWith(`_${architecture.toLowerCase()}_setup.exe`), "installerDownloads: matching architecture");
+        else assert.match(await installer.innerText(), /暂未发布|Not released yet/, "installerDownloads: does not link to an older installer");
       }
       const mac = page.locator(".download-option").filter({ hasText: "Apple Silicon" });
       const href = await mac.getAttribute("href");
