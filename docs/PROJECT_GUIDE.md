@@ -39,6 +39,8 @@ pnpm test:native
 
 便携 ZIP 输出到 `src-tauri/target/release-assets/<架构>/`，文件名为 `ITFamily_<版本>_<架构>_portable.zip`，附 SHA256SUMS.txt。ZIP 内为 ITFamily.exe 和使用说明，需要已有 WebView2；配置与登录数据仍保存在当前用户的应用本地目录。打包时显式清除 Store 构建标记，结束后恢复原环境，确保便携版检查更新进入官网。
 
+Windows x64 构建后可运行 `node tests/native-appearance.mjs`，检查产品名、原生窗口主题和关于页。测试默认期望 Store 渠道；便携版先设置 `$env:ITHOME_EXPECT_CHANNEL = 'standalone'`，也可用 `ITHOME_NATIVE_EXE` 指定测试程序。测试结束后恢复原设置，报告按渠道写入 test-results。
+
 ### Apple Silicon macOS
 
 ```sh

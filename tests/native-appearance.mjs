@@ -6,6 +6,8 @@ import path from "node:path";
 import { chromium } from "playwright";
 
 const executable = path.resolve(process.env.ITHOME_NATIVE_EXE || "src-tauri/target/x86_64-pc-windows-msvc/release/ITFamily.exe");
+const expectedChannel = process.env.ITHOME_EXPECT_CHANNEL || "store";
+assert.ok(["store", "standalone"].includes(expectedChannel));
 const systemPreference = execFileSync("reg", ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "/v", "AppsUseLightTheme"], { encoding: "utf8" });
 const systemValue = systemPreference.match(/AppsUseLightTheme\s+REG_DWORD\s+0x([01])\b/);
 assert.ok(systemValue, "nativeSystemPreference: read Windows application theme");
@@ -63,10 +65,12 @@ try {
   await page.locator(".settings-sections").getByRole("button", { name: "关于" }).click();
   assert.equal(await page.locator(".about-card strong").innerText(), "ITFamily", "nativeAboutBrand: product name");
   assert.equal(await page.locator(".about-links button").count(), 2, "nativeAboutActions: website and updates only");
-  assert.equal(boot.channel, "store", "nativeStoreChannel: Store compilation flag");
-  assert.equal(await page.locator(".store-update-button").count(), 1, "nativeStoreBadge: Store update shortcut");
+  assert.equal(boot.channel, expectedChannel, "nativeBuildChannel: Store and portable builds stay distinct");
+  assert.equal(await page.locator(".store-update-button").count(), expectedChannel === "store" ? 1 : 0, "nativeAboutUpdateChannel: only Store uses Store badge");
+  assert.match(await page.locator(".about-card p").innerText(), expectedChannel === "store" ? /Microsoft Store/ : /Windows 便携版/, "nativeAboutUpdateChannel: matching distribution label");
+  assert.match(await page.locator(".about-update").innerText(), expectedChannel === "store" ? /Microsoft Store/ : /官网/, "nativeAboutUpdateChannel: matching update destination");
   assert.deepEqual(errors, [], "nativeAppearanceErrors: no runtime exceptions");
-  Object.assign(report, { nativeProductBrand: "pass", nativeThemePersistence: "pass", nativeThemeTitlebar: "pass", nativeThemeReload: "pass", nativeAboutActions: "pass", nativeStoreChannel: "pass", nativeAppearanceErrors: "pass" });
+  Object.assign(report, { nativeProductBrand: "pass", nativeThemePersistence: "pass", nativeThemeTitlebar: "pass", nativeThemeReload: "pass", nativeAboutActions: "pass", nativeBuildChannel: "pass", nativeAboutUpdateChannel: "pass", nativeAppearanceErrors: "pass" });
 } finally {
   // Restore preferences even when an assertion fails; never print account or session data.
   try {
@@ -80,5 +84,5 @@ try {
   }
 }
 await fs.mkdir("test-results", { recursive: true });
-await fs.writeFile("test-results/native-appearance.json", JSON.stringify(report, null, 2), "utf8");
+await fs.writeFile(`test-results/native-appearance-${expectedChannel}.json`, JSON.stringify(report, null, 2), "utf8");
 console.log(JSON.stringify(report, null, 2));
