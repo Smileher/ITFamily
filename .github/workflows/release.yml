@@ -76,15 +76,57 @@ jobs:
         run: |
           VERSION=$(node -p 'JSON.parse(require("fs").readFileSync("package.json","utf8")).version')
           mkdir -p mac-assets
-          cp src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg "mac-assets/ITFamily_${VERSION}_mac_arm64.dmg"
+          cp src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*_${VERSION}_*.dmg "mac-assets/ITFamily_${VERSION}_mac_arm64.dmg"
           cd mac-assets
           shasum -a 256 *.dmg > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: mac-arm64
           path: mac-assets/*
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu
+      - name: Install Linux desktop dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libdbus-1-dev
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: release-linux-x64-${{ hashFiles('src-tauri/Cargo.lock') }}
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/check-version.mjs
+      - name: Build Linux x64 preview
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: pnpm tauri build --target x86_64-unknown-linux-gnu --bundles deb,appimage --ci -- --locked
+      - name: Prepare Linux release assets
+        run: |
+          VERSION=$(node -p 'JSON.parse(require("fs").readFileSync("package.json","utf8")).version')
+          mkdir -p linux-assets
+          cp src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb/*_${VERSION}_*.deb "linux-assets/ITFamily_${VERSION}_linux_x64.deb"
+          cp src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*_${VERSION}_*.AppImage "linux-assets/ITFamily_${VERSION}_linux_x64.AppImage"
+          cd linux-assets
+          sha256sum *.deb *.AppImage > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64
+          path: linux-assets/*
   publish:
-    needs: [build, mac]
+    needs: [build, mac, linux]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -97,5 +139,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION=$(node -p 'JSON.parse(require("fs").readFileSync("package.json","utf8")).version')
-          cat artifacts/windows-*/SHA256SUMS.txt artifacts/mac-arm64/SHA256SUMS.txt > artifacts/SHA256SUMS.txt
-          gh release create "v$VERSION" --verify-tag --prerelease --title "ITFamily $VERSION Preview" --notes-file "docs/releases/$VERSION.md" artifacts/windows-*/*.zip artifacts/mac-arm64/*.dmg artifacts/SHA256SUMS.txt
+          cat artifacts/windows-*/SHA256SUMS.txt artifacts/mac-arm64/SHA256SUMS.txt artifacts/linux-x64/SHA256SUMS.txt > artifacts/SHA256SUMS.txt
+          gh release create "v$VERSION" --verify-tag --prerelease --title "ITFamily $VERSION Preview" --notes-file "docs/releases/$VERSION.md" artifacts/windows-*/*.zip artifacts/mac-arm64/*.dmg artifacts/linux-x64/*.deb artifacts/linux-x64/*.AppImage artifacts/SHA256SUMS.txt

@@ -2,7 +2,7 @@
 
 [中文网站](https://smileher.github.io/ITFamily/) · [English website](https://smileher.github.io/ITFamily/en/) · [Downloads](https://github.com/Smileher/ITFamily/releases)
 
-ITFamily is a third-party Windows and Apple Silicon macOS desktop client for IT Home, with a focused reading layout, official news and comments, cloud favorites, and persistent drafts.
+ITFamily is a third-party Windows, Apple Silicon macOS and Linux x64 desktop client for IT Home, with a focused reading layout, official news and comments, cloud favorites, and persistent drafts.
 
 **This is an independent, unofficial project. It is not affiliated with IT Home or Ruanmei.** Content, comments, and third-party brands belong to their respective owners.
 
@@ -12,9 +12,10 @@ ITFamily is a third-party Windows and Apple Silicon macOS desktop client for IT 
 - Official WeChat / IT Home QR sign-in windows, automatic session sync and encrypted persistence. Phone confirmation and account writes require user validation.
 - Native public circles, topics, post details and replies; official news/post favorites, account comments, posts, following and blacklist management. Account reads have been checked with a real session; account mutation checks use fixtures.
 - Circle text posts, replies, likes and favorites use the official service, with account-scoped local drafts. Automated write checks use fixtures; live publishing requires user validation.
-- Read conversations, official unread totals, news replies and circle replies inside the client. Rust checks for updates about every two minutes, including after closing the WebView; the tray restores the window or fully exits. Windows supports news images and macOS supports text notifications.
+- Read conversations, official unread totals, news replies and circle replies inside the client. Rust checks for updates about every two minutes, including after closing the WebView; the tray restores the window or fully exits. Windows supports news images and macOS/Linux support text notifications.
 - The account hub includes local drafts/history and verified official-page shortcuts for the mall, assets, coin tasks, contributions and profile editing. Notification settings expose news, replies and conversation switches.
 - Source labels follow official responses; there is no custom tail or device impersonation.
+- Local diagnostics rotate at 1 MiB per file (5 files maximum); Settings can export a ZIP, open the folder or clear logs without exporting sessions or account data.
 - Light, dark and system themes use a circular transition, with native titlebars following the selected appearance.
 - Microsoft Store builds use this application’s own identity; Check for updates opens its Store page.
 
@@ -38,6 +39,7 @@ See [project guide](docs/PROJECT_GUIDE.md), [feature status](docs/FEATURES.md), 
 
 - Microsoft Store: updates managed by the Store, with an in-app Store update shortcut.
 - Windows x64 / ARM64 portable ZIP: GitHub Releases with SHA-256 checksums; Check for updates opens the product website.
+- Linux x64 preview: .deb and AppImage; desktop Secret Service required for remembered sign-in. Desktop/tray compatibility still needs community validation.
 - Apple Silicon macOS DMG: GitHub Releases with SHA-256 checksums; Check for updates opens the product website.
 - Windows portable builds require WebView2. Application data stays in the user's application data directory.
 

@@ -26,7 +26,7 @@ pnpm test:native
 
 通过 Tauri 的应用本地数据目录保存数据，Windows 通常为 `%LOCALAPPDATA%\com.smileher.ithomedesktop\`。包括 settings.json、data.sqlite3、cache/images 和勾选保持登录时生成的 session.bin。产品改名为 ITFamily 后仍保留原有应用标识、通知身份和凭据键。
 
-登录按钮打开官方登录窗口。用户完成验证后点击同步登录；客户端通过评论接口核验 userId/userNick，再把必要会话材料保存在内存或 AES-GCM 密文文件（密钥由 Windows 凭据管理器或 macOS 钥匙串保存）。官方窗口不获得 Tauri 系统权限。真实登录验证码和账号授权由用户完成。
+登录按钮打开官方登录窗口。用户完成验证后点击同步登录；客户端通过评论接口核验 userId/userNick，再把必要会话材料保存在内存或 AES-GCM 密文文件（密钥由 Windows 凭据管理器、macOS 钥匙串或 Linux Secret Service保存）。官方窗口不获得 Tauri 系统权限。真实登录验证码和账号授权由用户完成。
 
 配置保存失败会显示错误；损坏或未来版本配置不会自动覆盖，设置中显式恢复默认会保留原文件备份。收藏为本机收藏，不宣称与官方云端同步。历史最多保留 2000 条。
 
@@ -69,7 +69,7 @@ Store 构建通过 ITHOME_STORE_BUILD 标记更新渠道；检查更新打开本
 
 仓库：`https://github.com/Smileher/ITFamily`；Pages：`https://smileher.github.io/ITFamily/`。
 
-Check 工作流执行构建和测试；Release 在匹配 `v<应用版本>` 标签时构建 Windows x64/ARM64 便携 ZIP、Apple Silicon macOS DMG 及校验文件，作为预览版本发布。源码、Cargo、Tauri 与标签版本必须一致，发布说明必须存在。已公开版本不覆盖。手动触发 Release 只构建产物，不创建或发布 Release。
+Check 工作流执行构建和测试；Release 在匹配 `v<应用版本>` 标签时构建 Windows x64/ARM64 便携 ZIP、Apple Silicon macOS DMG、Linux x64 .deb / AppImage 及校验文件，作为预览版本发布。源码、Cargo、Tauri 与标签版本必须一致，发布说明必须存在。已公开版本不覆盖。手动触发 Release 只构建产物，不创建或发布 Release。
 
 Pages 使用 Actions 构建并发布中英文官网和隐私页。网站从 Releases 读取公开版本与下载包；无可用版本时提供版本页链接。不会将构建令牌写入页面。
 
@@ -78,3 +78,11 @@ pnpm site:build
 ```
 
 网站图片来自真实匿名阅读测试的界面截图；更新界面后重新检查截图。常规测试只写入忽略的 test-results，设置 ITHOME_CAPTURE_SITE=1 才从浏览器测试更新网站截图。新增业务功能前更新 FEATURES.md，保持实现与宣传一致。
+
+## Linux x64 预览版
+
+Release 工作流使用 Ubuntu 22.04、WebKitGTK 4.1、GTK / AppIndicator、OpenSSL 和 D-Bus 开发依赖，构建 .deb 与 AppImage。桌面环境需提供 Secret Service（例如 GNOME Keyring 或兼容服务）才能加密保持登录；不可用时报告错误，不退回明文。通知为文字通知；托盘使用菜单恢复窗口，托盘初始化失败时保留前台应用。Wayland / X11 及不同桌面环境仍需社区实机验证。关于页显示 Linux 渠道，更新打开官网。
+
+## 诊断日志
+
+设置 → 诊断：导出诊断包、打开目录、清空日志。文件位于应用本地数据目录的 diagnostics/；每个最多 1 MiB、保留 5 个，自动轮换。ZIP 只导出固定诊断文件及不含个人数据的平台信息；不会复制数据库、会话或设置。记录启动、原生错误代码/位置、HTTP 状态、前端错误类别和窗口生命周期，不记录请求参数或错误原文。日志写入失败不替代业务操作结果。
