@@ -34,15 +34,19 @@ jobs:
       - name: Validate release versions
         run: node scripts/check-version.mjs
       - name: Build Windows portable archive
+        id: portable
         shell: pwsh
         env:
           ASSET_ARCH: ${{ matrix.architecture }}
-        run: ./scripts/build-release.ps1 -Architecture $env:ASSET_ARCH
+        run: |
+          ./scripts/build-release.ps1 -Architecture $env:ASSET_ARCH
+          $version = (Get-Content -LiteralPath package.json -Raw -Encoding UTF8 | ConvertFrom-Json).version
+          "version=$version" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v4
         with:
           name: windows-${{ matrix.architecture }}
           path: |
-            src-tauri/target/release-assets/${{ matrix.architecture }}/*_portable.zip
+            src-tauri/target/release-assets/${{ matrix.architecture }}/ITFamily_${{ steps.portable.outputs.version }}_${{ matrix.architecture }}_portable.zip
             src-tauri/target/release-assets/${{ matrix.architecture }}/SHA256SUMS.txt
   mac:
     runs-on: macos-latest
