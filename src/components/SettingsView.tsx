@@ -160,7 +160,7 @@ export default function SettingsView({ settings, channel, version, onChange, onR
           </div>
         </>}
         {category === "about" && <>
-          <div className="about-card"><img src={appLogo} className="app-logo" alt="客户端图标" /><div><strong>ITFamily</strong><p>v{version} · {channel === "store" ? "Microsoft Store 版" : channel === "macos" ? "macOS Apple Silicon 版" : channel === "preview" ? "浏览器预览" : "本地开发构建"}</p></div></div>
+          <div className="about-card"><img src={appLogo} className="app-logo" alt="客户端图标" /><div><strong>ITFamily</strong><p>v{version} · {channel === "store" ? "Microsoft Store 版" : channel === "macos" ? "macOS Apple Silicon 版" : channel === "preview" ? "浏览器预览" : channel === "standalone" ? "Windows 便携版" : "本地开发构建"}</p></div></div>
           <p className="about-note">ITFamily 是 IT之家的第三方、非官方客户端，与 IT之家及软媒无隶属关系。内容与相关品牌归原权利人所有。</p>
           <div className="about-links">
             <Button icon={<ArrowUpRightRegular />} onClick={() => void backend.external("https://smileher.github.io/ITFamily/").catch((error) => onError(errorText(error)))}>官网</Button>
