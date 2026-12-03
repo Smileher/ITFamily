@@ -642,7 +642,7 @@ async fn open_article_video(window: tauri::Webview, app: AppHandle, url: String)
         .ok_or_else(|| AppError::new("page", "主窗口已关闭"))?;
     let data_directory = app.path().app_local_data_dir().map_err(AppError::storage)?.join("video-webview");
     let player = WebviewWindowBuilder::new(&app, "article-video", WebviewUrl::External(video))
-        .title("视频播放 · IT之家第三方客户端")
+        .title("视频播放 · ITFamily")
         .inner_size(960.0, 600.0)
         .min_inner_size(360.0, 320.0)
         .parent(&owner).map_err(AppError::storage)?
@@ -725,7 +725,7 @@ async fn open_official(
     let size=window.window().inner_size().map_err(AppError::storage)?;
     let scale=window.window().scale_factor().map_err(AppError::storage)?;
     let remote = WebviewWindowBuilder::new(&app, "official", WebviewUrl::External(url))
-        .title("IT之家官方页面 · 由第三方客户端打开")
+        .title("IT之家官方页面 · 由 ITFamily 打开")
         .inner_size(if kind.starts_with("login-") { 460.0 } else { (size.width as f64/scale).clamp(360.0,1050.0) }, if kind.starts_with("login-") { 600.0 } else { (size.height as f64/scale).clamp(500.0,780.0) })
         .incognito(true)
         .devtools(false)
@@ -845,7 +845,7 @@ pub fn run() {
     builder
         .setup(|app| {
             if let Some(main) = app.get_window("main") {
-                main.set_title(&format!("IT之家第三方客户端 · 非官方 · v{}", app.package_info().version))?;
+                main.set_title(&format!("ITFamily · IT之家第三方客户端 · 非官方 · v{}", app.package_info().version))?;
             }
             if let Some(main) = app.get_webview("main") {
                 restrict_webview(&main)?;
@@ -928,6 +928,6 @@ pub fn run() {
             logout
         ])
         .build(tauri::generate_context!())
-        .expect("无法启动 IT之家第三方客户端")
+        .expect("无法启动 ITFamily")
         .run(|app, event| background::on_event(app, &event));
 }

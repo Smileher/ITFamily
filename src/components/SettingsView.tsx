@@ -156,7 +156,7 @@ export default function SettingsView({ settings, channel, version, onChange, onR
           </div>
         </>}
         {category === "about" && <>
-          <div className="about-card"><img src={appLogo} className="app-logo" alt="客户端图标" /><div><strong>IT之家第三方客户端</strong><p>v{version} · {channel === "store" ? "Microsoft Store 版" : channel === "preview" ? "浏览器预览" : "独立分发版"}</p></div></div>
+          <div className="about-card"><img src={appLogo} className="app-logo" alt="客户端图标" /><div><strong>ITFamily</strong><p>v{version} · {channel === "store" ? "Microsoft Store 版" : channel === "preview" ? "浏览器预览" : "独立分发版"}</p></div></div>
           <p className="about-note">本应用为第三方、非官方作品，与 IT之家及软媒无隶属关系。资讯、评论及相关品牌归原权利人所有。</p>
           <div className="about-links">
             <Button icon={<ArrowUpRightRegular />} onClick={() => void backend.external("https://smileher.github.io/ITHomeDesktop/").catch((error) => onError(errorText(error)))}>产品网站</Button>

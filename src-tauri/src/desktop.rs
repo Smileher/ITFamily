@@ -56,7 +56,7 @@ pub fn show_notice(app: &tauri::AppHandle, title: &str, body: &str, image: Optio
     } else {
         (|| -> windows::core::Result<_> {
         // Register only our own identity; never borrow IT Home's Store identity.
-        let name: Vec<u16> = "IT之家第三方客户端\0".encode_utf16().collect();
+        let name: Vec<u16> = "ITFamily\0".encode_utf16().collect();
         let icon: Vec<u16> = logo.as_os_str().to_string_lossy().encode_utf16().chain(Some(0)).collect();
         unsafe {
             RegSetKeyValueW(HKEY_CURRENT_USER, w!("Software\\Classes\\AppUserModelId\\com.smileher.ithomedesktop"), w!("DisplayName"), REG_SZ.0, Some(name.as_ptr().cast()), (name.len()*2) as u32).ok()?;

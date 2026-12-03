@@ -785,7 +785,7 @@ export default function App() {
         <div className="brand">
           <img src={appLogo} alt="" />
           <div>
-            <strong>IT之家第三方客户端</strong>
+            <strong>ITFamily</strong>
             <span>非官方 · v{version}</span>
           </div>
         </div>
@@ -1132,7 +1132,7 @@ export default function App() {
               <img src={appLogo} alt="" />
               <h1>爱科技，爱这里。</h1>
               <p>挑一篇感兴趣的资讯，开始今天的阅读。</p>
-              <span>IT之家第三方客户端 · 非官方</span>
+              <span>ITFamily · IT之家第三方客户端 · 非官方</span>
             </section>
           ))}
         </main>

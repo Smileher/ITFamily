@@ -449,7 +449,7 @@ export default function AccountCenter({
       </div>
       }
       <p className="muted tiny account-disclaimer">
-        IT之家第三方客户端 · 非官方
+        ITFamily · IT之家第三方客户端 · 非官方
       </p>
     </section>
   );

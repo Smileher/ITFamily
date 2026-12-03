@@ -35,7 +35,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Store executable build failed: $($target.Architecture)" }
     $stage = Join-Path $output "stage-$($target.Architecture)-$([guid]::NewGuid().ToString('N'))"
     New-Item -ItemType Directory -Path (Join-Path $stage 'Assets') -Force | Out-Null
-    Copy-Item -LiteralPath "src-tauri/target/$($target.Target)/release/ithome-desktop.exe" -Destination (Join-Path $stage 'ITHomeDesktop.exe')
+    Copy-Item -LiteralPath "src-tauri/target/$($target.Target)/release/ITFamily.exe" -Destination (Join-Path $stage 'ITFamily.exe')
     foreach ($logo in @('StoreLogo.png','Square44x44Logo.png','Square150x150Logo.png')) { Copy-Item -LiteralPath "src-tauri/icons/$logo" -Destination (Join-Path $stage "Assets/$logo") }
     # Unplated variants prevent Windows from painting an accent-color square behind the rounded icon.
     $sourceIcon = [Drawing.Bitmap]::new((Join-Path $root 'src-tauri/icons/icon.png'))
@@ -61,10 +61,10 @@ try {
 <?xml version="1.0" encoding="utf-8"?>
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" IgnorableNamespaces="uap rescap">
   <Identity Name="$safeIdentity" Publisher="$safePublisher" Version="$version" ProcessorArchitecture="$($target.Architecture)"/>
-  <Properties><DisplayName>IT之家第三方客户端（非官方）</DisplayName><PublisherDisplayName>Smileher</PublisherDisplayName><Description>第三方科技资讯阅读客户端，与 IT之家官方无隶属关系。</Description><Logo>Assets\StoreLogo.png</Logo></Properties>
+  <Properties><DisplayName>ITFamily · IT之家第三方客户端</DisplayName><PublisherDisplayName>Smileher</PublisherDisplayName><Description>第三方科技资讯阅读客户端，与 IT之家官方无隶属关系。</Description><Logo>Assets\StoreLogo.png</Logo></Properties>
   <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0"/></Dependencies>
   <Resources><Resource Language="zh-CN"/></Resources>
-  <Applications><Application Id="ITHomeDesktop" Executable="ITHomeDesktop.exe" EntryPoint="Windows.FullTrustApplication"><uap:VisualElements DisplayName="IT之家第三方客户端（非官方）" Description="第三方科技资讯阅读客户端" BackgroundColor="transparent" Square44x44Logo="Assets\Square44x44Logo.png" Square150x150Logo="Assets\Square150x150Logo.png"/></Application></Applications>
+  <Applications><Application Id="ITHomeDesktop" Executable="ITFamily.exe" EntryPoint="Windows.FullTrustApplication"><uap:VisualElements DisplayName="ITFamily · IT之家第三方客户端" Description="第三方科技资讯阅读客户端" BackgroundColor="transparent" Square44x44Logo="Assets\Square44x44Logo.png" Square150x150Logo="Assets\Square150x150Logo.png"/></Application></Applications>
   <Capabilities><Capability Name="internetClient"/><rescap:Capability Name="runFullTrust"/></Capabilities>
 </Package>
 "@
@@ -74,13 +74,13 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'MakePRI configuration failed.' }
     & $makePri new /pr $stage /cf $priConfig /mn (Join-Path $stage 'AppxManifest.xml') /of (Join-Path $stage 'resources.pri') /o
     if ($LASTEXITCODE -ne 0) { throw 'MakePRI icon indexing failed.' }
-    $package = Join-Path $packages "ITHomeDesktop_${version}_$($target.Architecture).msix"
+    $package = Join-Path $packages "ITFamily_${version}_$($target.Architecture).msix"
     & $makeAppx pack /d $stage /p $package /o
     if ($LASTEXITCODE -ne 0) { throw 'MSIX validation or packing failed.' }
     Copy-Item -LiteralPath $package -Destination $output -Force
   }
   if ($AllArchitectures) {
-    & $makeAppx bundle /d $packages /p (Join-Path $output "ITHomeDesktop_${version}.msixbundle") /o
+    & $makeAppx bundle /d $packages /p (Join-Path $output "ITFamily_${version}.msixbundle") /o
     if ($LASTEXITCODE -ne 0) { throw 'MSIX bundle validation failed.' }
   }
   if ($DevelopmentPackage) { Write-Output 'DEVELOPMENT PACKAGES ONLY: unsigned, not for Microsoft Store submission or end-user installation.' }

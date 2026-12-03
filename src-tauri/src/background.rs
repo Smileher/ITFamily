@@ -17,7 +17,7 @@ struct WindowState {
 }
 
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "打开 IT之家", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", "打开 ITFamily", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "notifications", "通知设置", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "退出客户端（停止通知）", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &settings, &quit])?;
@@ -25,7 +25,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         .ok_or_else(|| tauri::Error::AssetNotFound("应用托盘图标".into()))?;
     TrayIconBuilder::with_id("background")
         .icon(icon)
-        .tooltip("IT之家第三方客户端 · 后台通知")
+        .tooltip("ITFamily · 后台通知")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
@@ -72,7 +72,7 @@ fn ensure_main(app: &AppHandle) -> Result<()> {
             let config = app.config().app.windows.iter().find(|window| window.label == "main")
                 .ok_or_else(|| AppError::new("window", "主窗口配置缺失"))?;
             let window = WebviewWindowBuilder::from_config(app, config).map_err(AppError::storage)?
-                .title(format!("IT之家第三方客户端 · 非官方 · v{}", app.package_info().version))
+                .title(format!("ITFamily · IT之家第三方客户端 · 非官方 · v{}", app.package_info().version))
                 .build().map_err(AppError::storage)?;
             let webview: &tauri::Webview = window.as_ref();
             crate::restrict_webview(webview).map_err(AppError::storage)?;
