@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { MouseEvent as ReactMouseEvent } from "react";
 import { Button } from "@fluentui/react-components";
 import { ArrowSyncRegular, ArrowUpRightRegular, CheckmarkCircleRegular, ColorRegular, TextFontRegular, PersonRegular, StorageRegular, InfoRegular, TagRegular, AlertRegular } from "@fluentui/react-icons";
 import { backend, native } from "../bridge";
@@ -14,11 +15,12 @@ const categories = [
   ["account", "账号", PersonRegular], ["notifications", "通知", AlertRegular], ["storage", "存储", StorageRegular], ["about", "关于", InfoRegular],
 ] as const;
 type Category = typeof categories[number][0];
-export default function SettingsView({ settings, channel, version, onChange, onReset, onError, onConfirm, profile, onLogin, onBlacklist, notificationStatus, initialCategory }: {
+export default function SettingsView({ settings, channel, version, onChange, onReset, onError, onConfirm, profile, onLogin, onBlacklist, notificationStatus, initialCategory, onThemeChange }: {
   settings: Settings; channel: string; version: string;
   onChange: (patch: Partial<Settings>) => void; onReset: () => Promise<void>;
   onError: (text: string) => void; onConfirm: (title: string, action: () => Promise<void>) => void;
   profile: Profile; onLogin: () => void; onBlacklist: () => void;
+  onThemeChange: (theme: Settings["theme"], event: ReactMouseEvent<HTMLButtonElement>) => void;
   notificationStatus?: string;
   initialCategory?: "notifications";
 }) {
@@ -83,7 +85,7 @@ export default function SettingsView({ settings, channel, version, onChange, onR
           <div className="setting-group">
             <div className="setting-row"><div><strong>应用主题</strong><p>单独选择主题，或跟随系统</p></div>
               <div className="theme-options" aria-label="应用主题">{([ ["system", "跟随系统"], ["light", "浅色"], ["dark", "深色"] ] as const).map(([value, title]) =>
-                <button key={value} aria-pressed={settings.theme === value} onClick={() => onChange({ theme: value })}><i className={`theme-swatch ${value}`} />{title}</button>)}</div>
+                <button key={value} aria-pressed={settings.theme === value} onClick={(event) => onThemeChange(value, event)}><i className={`theme-swatch ${value}`} />{title}</button>)}</div>
             </div>
             {toggle("compact", "紧凑列表", "在同一窗口中显示更多资讯")}
             {([ ["uiFont", "界面字体"], ["bodyFont", "正文字体"] ] as const).map(([key, title]) =>

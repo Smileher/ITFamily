@@ -6,6 +6,7 @@ import { checkAccountNavigation } from "./account-navigation.mjs";
 import { checkReplyProfiles } from "./reply-profiles.mjs";
 import { checkCommentFixes } from "./comment-fixes.mjs";
 import { checkAboutUpdates } from "./about-updates.mjs";
+import { checkThemeUI } from "./theme-ui.mjs";
 
 const base = process.env.ITHOME_TEST_URL || "http://127.0.0.1:5173";
 const browser = await chromium.launch({ headless: true, channel: "msedge" });
@@ -432,6 +433,7 @@ try {
   await fixture.screenshot({ path: "test-results/comments-desktop.png" });
   await fixture.getByRole("button", { name: "切换深色", exact: true }).click();
   await fixture.locator(".app.dark").waitFor();
+  await fixture.waitForFunction(() => !document.documentElement.classList.contains("appearance-changing"));
   await fixture.setViewportSize({ width: 375, height: 860 });
   await fixture.locator(".detail-pane").evaluate((element) => {
     element.scrollTop = element.scrollHeight;
@@ -440,6 +442,7 @@ try {
   await fixture.setViewportSize({ width: 1280, height: 860 });
   await fixture.getByRole("button", { name: "切换浅色", exact: true }).click();
   await fixture.locator(".app.light").waitFor();
+  await fixture.waitForFunction(() => !document.documentElement.classList.contains("appearance-changing"));
   await fixture.getByRole("button", { name: "资讯", exact: true }).click();
   await fixture.locator(".welcome").waitFor();
   assert.equal(await fixture.locator(".reader").count(), 0);
@@ -703,9 +706,11 @@ try {
     "Mobile navigation must remain compact",
   );
   assert.deepEqual(errors, []);
+  const themeChecks = await checkThemeUI(fixture);
   const aboutUpdates = await checkAboutUpdates(fixture);
   report.fixtures = {
     ...aboutUpdates,
+    ...themeChecks,
     ...accountNavigation,
     ...replyProfiles,
     ...commentFixes,

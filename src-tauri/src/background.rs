@@ -76,6 +76,7 @@ fn ensure_main(app: &AppHandle) -> Result<()> {
                 .build().map_err(AppError::storage)?;
             let webview: &tauri::Webview = window.as_ref();
             crate::restrict_webview(webview).map_err(AppError::storage)?;
+            crate::appearance::apply_saved(&webview.window());
             webview.window().clone()
         }
     };

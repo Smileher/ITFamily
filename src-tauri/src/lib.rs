@@ -4,6 +4,7 @@ mod auth;
 mod community;
 mod circle_media;
 mod background;
+mod appearance;
 mod desktop;
 mod embedded;
 mod error;
@@ -509,6 +510,7 @@ async fn save_settings(
             return Err(error);
         }
     }
+    if settings.theme != previous.theme { appearance::apply(window.app_handle(), &settings.theme); }
     state.notice_wake.notify_one();
     Ok(settings)
 }
@@ -521,6 +523,7 @@ fn reset_settings(window: tauri::Webview, state: State<'_, AppState>) -> Result<
         .auth
         .replace(&state.api.store.root, state.api.auth.session()?, false)?;
     state.notice_wake.notify_one();
+    appearance::apply(window.app_handle(), &value.theme);
     Ok(value)
 }
 #[tauri::command]
@@ -663,6 +666,7 @@ async fn open_article_video(window: tauri::Webview, app: AppHandle, url: String)
         })
         .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
         .build().map_err(AppError::storage)?;
+    appearance::apply_saved(&player.as_ref().window());
     restrict_webview(player.as_ref()).map_err(AppError::storage)
 }
 
@@ -747,6 +751,7 @@ async fn open_official(
         })
         .build()
         .map_err(AppError::storage)?;
+    appearance::apply_saved(&remote.as_ref().window());
     restrict_webview(remote.as_ref()).map_err(AppError::storage)?;
     for cookie in state.api.auth.session()?.cookies {
         let value = tauri::webview::Cookie::build((cookie.name, cookie.value))
@@ -862,6 +867,7 @@ pub fn run() {
             }));
             let api = Arc::new(Api::new(store, auth).map_err(|e| e.message)?);
             app.manage(AppState { api, warnings, notices: tokio::sync::Mutex::new(notices::NoticeState::default()), notice_status: std::sync::Mutex::new(notices::empty_status()), notice_wake: tokio::sync::Notify::new() });
+            appearance::apply(app.handle(), &app.state::<AppState>().api.store.settings().unwrap_or_default().theme);
             background::setup(app.handle())?;
             #[cfg(target_os = "macos")]
             {
@@ -877,6 +883,11 @@ pub fn run() {
             }
             notices::start(app.handle());
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::ThemeChanged(theme) = event {
+                appearance::sync_background(window, *theme);
+            }
         })
         .invoke_handler(tauri::generate_handler![
             embedded::embedded_official,

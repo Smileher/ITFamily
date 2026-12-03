@@ -819,6 +819,11 @@ img {
 .setting-row > button {
   white-space: nowrap;
 }
+html.appearance-changing::view-transition-group(root),
+html.appearance-changing::view-transition-old(root),
+html.appearance-changing::view-transition-new(root) { animation: none; }
+html.appearance-changing::view-transition-old(root) { z-index: 1; }
+html.appearance-changing::view-transition-new(root) { z-index: 2; mix-blend-mode: normal; }
 .about-card {
   display: flex;
   align-items: center;

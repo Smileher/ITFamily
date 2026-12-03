@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { MouseEvent as ReactMouseEvent } from "react";
+import { flushSync } from "react-dom";
+import { themeOrigin, transitionTheme } from "./theme-transition";
 import {
   Avatar,
   Button,
@@ -246,7 +249,11 @@ export default function App() {
 
   useEffect(() => {
     const media = matchMedia("(prefers-color-scheme: dark)");
-    const update = () => setSystemDark(media.matches);
+    const update = () => {
+      const apply = () => flushSync(() => setSystemDark(media.matches));
+      if (settingsRef.current.theme === "system") void transitionTheme(apply, themeOrigin()).catch((error) => setError(errorText(error)));
+      else apply();
+    };
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
@@ -610,6 +617,11 @@ export default function App() {
       setError(errorText(e));
     }
   }
+  function changeTheme(value: Settings["theme"], event?: ReactMouseEvent<HTMLButtonElement>) {
+    const targetDark = value === "dark" || (value === "system" && systemDark);
+    const origin = themeOrigin(event);
+    void transitionTheme(() => flushSync(() => patchSettings({ theme: value })), origin, targetDark !== dark).catch((error) => setError(errorText(error)));
+  }
   function patchSettings(patch: Partial<Settings>) {
     const generation = ++settingsGeneration.current;
     const candidate = { ...settingsRef.current, ...patch };
@@ -817,7 +829,7 @@ export default function App() {
             <Button
               appearance="subtle"
               icon={dark ? <WeatherSunnyRegular /> : <WeatherMoonRegular />}
-              onClick={() => patchSettings({ theme: dark ? "light" : "dark" })}
+              onClick={(event) => changeTheme(dark ? "light" : "dark", event)}
             />
           </Tooltip>
           <Button
@@ -1050,6 +1062,7 @@ export default function App() {
               version={version}
               onChange={patchSettings}
               onReset={resetSettings}
+              onThemeChange={changeTheme}
               onError={showError}
               onConfirm={(title, action) => setConfirm({ title, action })}
               profile={profile}

@@ -17,11 +17,13 @@ export async function checkAboutUpdates(page) {
     if (channel === "store") {
       await page.locator(".settings-sections").getByRole("button", { name: "外观" }).click();
       await page.getByRole("button", { name: "浅色", exact: true }).click();
+      await page.locator(".app.light").waitFor();
       await page.locator(".settings-sections").getByRole("button", { name: "关于" }).click();
       assert.equal(await page.locator(".store-badge-light").isVisible(), true);
       assert.equal(await page.locator(".store-badge-dark").isVisible(), false);
       await page.locator(".settings-sections").getByRole("button", { name: "外观" }).click();
       await page.getByRole("button", { name: "深色", exact: true }).click();
+      await page.locator(".app.dark").waitFor();
       await page.locator(".settings-sections").getByRole("button", { name: "关于" }).click();
       assert.equal(await page.locator(".store-badge-dark").isVisible(), true);
       assert.equal(await page.locator(".store-badge-light").isVisible(), false);
