@@ -43,8 +43,6 @@ import {
   PanelLeftContractRegular,
   PanelLeftExpandRegular,
   CommentRegular,
-  ZoomInRegular,
-  ArrowDownloadRegular,
   ShareRegular,
 } from "@fluentui/react-icons";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -61,6 +59,7 @@ import {
 import { channels, defaultSettings } from "./types";
 import type { Article, Cached, NewsItem, Profile, Settings } from "./types";
 import CachedImage from "./components/CachedImage";
+import ImageViewer from "./components/ImageViewer";
 import { loadDisplayImage, releaseDisplayImage } from "./components/CachedImage";
 import ArticleBody from "./components/ArticleBody";
 import Comments from "./components/Comments";
@@ -158,7 +157,6 @@ export default function App() {
   } | null>(null);
   const [imageLoading, setImageLoading] = useState(false);
   const [imageError, setImageError] = useState(false);
-  const [zoom, setZoom] = useState(false);
   const imageGeneration = useRef(0);
   const viewerImage = useRef("");
   const [listWidth, setListWidth] = useState(360);
@@ -215,7 +213,6 @@ export default function App() {
     setImage(null);
     setImageLoading(false);
     setImageError(false);
-    setZoom(false);
   }, []);
   const showImage = useCallback((source: string, display = source) => {
     const token = ++imageGeneration.current;
@@ -225,7 +222,6 @@ export default function App() {
     setImage({ source: normalized, display });
     setImageLoading(display === normalized);
     setImageError(false);
-    setZoom(false);
     {
       void loadDisplayImage(normalized)
         .then((value) => {
@@ -1281,58 +1277,13 @@ export default function App() {
           if (!data.open) closeImage();
         }}
       >
-        <DialogSurface className="image-dialog">
-          <DialogBody>
-            <DialogTitle
-              action={
-                <Button
-                  appearance="subtle"
-                  icon={<DismissRegular />}
-                  aria-label="关闭图片"
-                  onClick={closeImage}
-                />
-              }
-            >
-              查看图片
-            </DialogTitle>
-            <DialogContent>
-              <div className={`image-view ${zoom ? "zoomed" : ""}`}>
-                <img
-                  src={image.display}
-                  alt="文章或评论中的图片"
-                  onClick={() => setZoom(!zoom)}
-                  onError={() => { if (image) setImageError(true); }}
-                  onLoad={() => setImageError(false)}
-                />
-                {imageLoading && <Spinner size="tiny" label="正在读取图片" />}
-                {imageError && (
-                  <span className="image-load-error">
-                    图片暂时无法显示，请重试或打开原图
-                  </span>
-                )}
-              </div>
-            </DialogContent>
-            <DialogActions>
-              <Button icon={<ZoomInRegular />} onClick={() => setZoom(!zoom)}>
-                {zoom ? "适合窗口" : "原始大小"}
-              </Button>
-              <Button
-                icon={<ArrowDownloadRegular />}
-                onClick={() => {
-                  if (image)
-                    void backend
-                      .saveImage(image.source)
-                      .then((saved) => {
-                        if (saved) setStatus("图片已保存");
-                      })
-                      .catch((e) => setError(errorText(e)));
-                }}
-              >
-                保存图片
-              </Button>
-            </DialogActions>
-          </DialogBody>
-        </DialogSurface>
+        <ImageViewer key={image.source} src={image.display} loading={imageLoading} error={imageError}
+          onLoad={() => setImageError(false)} onError={() => setImageError(true)} onClose={closeImage}
+          onSave={() => {
+            void backend.saveImage(image.source).then((saved) => {
+              if (saved) setStatus("图片已保存");
+            }).catch((e) => setError(errorText(e)));
+          }} />
       </Dialog>}
       </div>
     </FluentProvider>

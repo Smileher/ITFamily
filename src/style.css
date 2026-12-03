@@ -917,20 +917,38 @@ html.appearance-changing::view-transition-new(root) { z-index: 2; mix-blend-mode
   font-weight: 500;
   vertical-align: middle;
 }
-.image-dialog {
-  max-width: 1000px !important;
-  width: calc(100vw - 44px) !important;
-  max-height: calc(100vh - 44px) !important;
+.image-dialog.image-dialog {
+  max-width: 1400px !important;
+  width: calc(100vw - 48px) !important;
+  height: min(960px, calc(100dvh - 48px));
+  max-height: calc(100dvh - 48px) !important;
+  padding: 20px 24px;
+}
+.image-dialog .image-dialog-body {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 16px;
+  height: 100%;
+  min-height: 0;
+  max-height: 100%;
+}
+.image-dialog .image-dialog-content {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
 }
 .image-view {
   position: relative;
-  display: flex;
-  justify-content: center;
-  align-items: flex-start;
-  overflow: auto;
-  max-height: 65vh;
+  width: 100%;
+  overflow: hidden;
   background: var(--canvas);
-  border-radius: 5px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overscroll-behavior: contain;
+  touch-action: none;
+  user-select: none;
+  outline-offset: -3px;
 }
 .image-load-error {
   position: absolute;
@@ -940,18 +958,114 @@ html.appearance-changing::view-transition-new(root) { z-index: 2; mix-blend-mode
   color: var(--muted);
   background: var(--paper);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  white-space: nowrap;
+  border-radius: 8px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  text-align: center;
 }
 .image-view img {
-  object-fit: contain;
-  max-height: 65vh;
-  cursor: zoom-in;
-}
-.image-view.zoomed img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
   max-width: none;
   max-height: none;
-  cursor: zoom-out;
+  cursor: zoom-in;
+  box-shadow: 0 6px 28px #00000018;
+}
+.image-view.can-pan img {
+  cursor: grab;
+}
+.image-view.is-dragging img {
+  cursor: grabbing;
+}
+.image-loading {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--paper);
+  pointer-events: none;
+}
+.image-dialog .image-actions {
+  display: flex;
+  flex-direction: row;
+  width: 100%;
+  justify-self: stretch;
+  justify-content: flex-start;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.image-zoom-controls,
+.image-size-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.image-zoom-controls {
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.image-scale {
+  min-width: 64px;
+  text-align: center;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.image-dialog .image-save {
+  margin-left: auto;
+}
+.image-footer {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  min-width: 0;
+}
+.image-help {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.image-dimensions {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 600px), (max-height: 520px) {
+  .image-dialog.image-dialog {
+    width: calc(100vw - 20px) !important;
+    padding: 12px;
+    height: calc(100dvh - 20px);
+    max-height: calc(100dvh - 20px) !important;
+  }
+  .image-dialog .image-dialog-body {
+    gap: 10px;
+  }
+  .image-dialog .image-actions {
+    gap: 6px;
+  }
+}
+@media (max-width: 600px) {
+  .image-dialog .image-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .image-zoom-controls {
+    width: fit-content;
+  }
+  .image-size-controls {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+  .image-dialog .image-save {
+    grid-column: 2;
+    grid-row: 1;
+    margin-left: 0;
+  }
 }
 .focus-reading .workspace {
   grid-template-columns: 1fr;
@@ -1232,9 +1346,6 @@ html.appearance-changing::view-transition-new(root) { z-index: 2; mix-blend-mode
   .official-page h1,
   .page-heading h1 {
     font-size: 25px;
-  }
-  .image-dialog {
-    width: calc(100vw - 20px) !important;
   }
   .focus-reading .detail-pane {
     margin: 0;
