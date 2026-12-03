@@ -23,6 +23,8 @@ const server = http.createServer(async (req, res) => {
       "Content-Type",
       target.endsWith(".css")
         ? "text/css"
+        : target.endsWith(".js")
+          ? "text/javascript; charset=utf-8"
         : target.endsWith(".svg")
           ? "image/svg+xml"
           : target.endsWith(".png")
@@ -51,7 +53,21 @@ try {
     await page.goto(url + route);
     assert.ok(await page.locator("h1").innerText());
     if (route !== "/privacy.html") {
-      assert.equal(await page.locator(".download-option").count(), 4, "platformDownloads: Windows x64/ARM64 portable, Apple Silicon Mac and Store");
+      assert.equal(await page.getByRole("tab").count(), 3, "platformTabs: Windows, macOS and Linux");
+      assert.equal(await page.locator(".download-option").count(), 5, "platformDownloads: two Windows, one Mac and two Linux packages");
+      assert.equal(await page.locator("#download-windows").isVisible(), true);
+      assert.equal(await page.locator("#download-mac").isVisible(), false);
+      await page.getByRole("tab", { name: "Linux", exact: true }).click();
+      assert.equal(await page.locator("#download-linux").isVisible(), true);
+      assert.equal(await page.locator("#download-windows").isVisible(), false);
+      assert.equal(await page.locator("#download-linux .download-option").count(), 2);
+      await page.getByRole("tab", { name: "macOS", exact: true }).click();
+      assert.equal(await page.locator("#download-mac").isVisible(), true);
+      assert.equal(await page.locator("#download-mac .download-option").count(), 1);
+      await page.getByRole("tab", { name: "macOS", exact: true }).press("ArrowRight");
+      assert.equal(await page.getByRole("tab", { name: "Linux", exact: true }).getAttribute("aria-selected"), "true", "platformKeyboard: ArrowRight selects Linux");
+      await page.getByRole("tab", { name: "Linux", exact: true }).press("Home");
+      assert.equal(await page.getByRole("tab", { name: "Windows", exact: true }).getAttribute("aria-selected"), "true", "platformKeyboard: Home selects Windows");
       assert.equal(await page.locator('.store-download').getAttribute('href'), "https://apps.microsoft.com/detail/9PL7J9WNJTJC", "platformDownloads: own Store product identity");
       assert.equal(await page.locator('a[href$="_setup.exe"]').count(), 0, "platformDownloads: no installer download");
       assert.match(await page.title(), /ITFamily/);
@@ -65,6 +81,12 @@ try {
       const href = await mac.getAttribute("href");
       if (href) assert.match(href, /\/ITFamily_\d+\.\d+\.\d+_mac_arm64\.dmg$/, "macDownloadBrand: only renamed packages");
       else assert.match(await mac.innerText(), /暂未发布|Not released yet/, "macDownloadUnavailable: honest availability");
+      for (const extension of [".deb", ".AppImage"]) {
+        const linux = page.locator("#download-linux .download-option").filter({ hasText: extension.slice(1) });
+        const linuxHref = await linux.getAttribute("href");
+        if (linuxHref) assert.match(linuxHref, /\/ITFamily_\d+\.\d+\.\d+_linux_x64\.(?:deb|AppImage)$/, "linuxDownloadBrand: Linux x64 package");
+        else assert.match(await linux.innerText(), /暂未发布|Not released yet/, "linuxDownloadUnavailable: honest availability");
+      }
       assert.match(await page.locator(".brand").getAttribute("href"), /^(\.\/|\.\.\/en\/)$/);
     }
     for (const width of [1280, 768, 375, 320]) {
@@ -80,6 +102,7 @@ try {
   }
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(url + "/");
+  assert.equal(await page.locator(".store-image-light").isVisible(), true, "storeBadgeThemes: official light badge");
   await page.screenshot({
     path: "test-results/site-light.png",
     fullPage: true,
@@ -89,6 +112,8 @@ try {
     await page.evaluate(() => document.documentElement.style.colorScheme),
     "dark",
   );
+  assert.equal(await page.locator(".store-image-dark").isVisible(), true, "storeBadgeThemes: official dark badge");
+  assert.equal(await page.locator(".store-image-light").isVisible(), false);
   await page.screenshot({ path: "test-results/site-dark.png", fullPage: true });
   assert.deepEqual(errors, []);
   console.log(

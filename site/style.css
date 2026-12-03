@@ -258,7 +258,21 @@ main {
   border-color: var(--accent);
 }
 .download-option.unavailable { opacity: .65; }
-.store-download { border-color: var(--accent); background: light-dark(#1263cd08, #64d8ff0c); }
+.platform-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+.platform-tabs button { flex: 1; padding: 10px 8px; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.platform-tabs button[aria-selected="true"] { color: var(--ink); border-color: var(--accent); background: light-dark(#1263cd08, #64d8ff0c); }
+.platform-tabs button:focus-visible, .download-option:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.download-platform { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+.download-platform[hidden] { display: none; }
+.store-download { display: block; width: 234px; max-width: 100%; }
+.store-download img { display: block; width: 100%; height: auto; }
+.store-download .store-image-dark { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([style*="color-scheme"]) .store-image-light { display: none; }
+  :root:not([style*="color-scheme"]) .store-image-dark { display: block; }
+}
+:root[style*="color-scheme: dark"] .store-image-light { display: none; }
+:root[style*="color-scheme: dark"] .store-image-dark { display: block; }
 .download-option > span:last-child {
   color: var(--muted);
   font-size: 11px;
