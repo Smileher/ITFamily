@@ -79,6 +79,7 @@ try {
   await page.getByRole("dialog", { name: "登录 IT之家账号" }).waitFor();
   assert.equal(await page.getByRole("textbox", { name: "评论草稿" }).count(), 0);
   await page.getByRole("button", { name: "取消", exact: true }).click();
+  await page.getByRole("button", { name: "返回列表", exact: true }).click();
   await page.getByRole("button", { name: "我的", exact: true }).click();
   await page.locator(".mobile-account-links").waitFor();
   await page
