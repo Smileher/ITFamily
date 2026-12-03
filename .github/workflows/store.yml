@@ -48,7 +48,7 @@ jobs:
         run: ./scripts/build-store.ps1 -AllArchitectures
       - uses: actions/upload-artifact@v4
         with:
-          name: ithome-msix-store-upload
+          name: itfamily-msix-store-upload
           path: |
             src-tauri/target/store/*/upload/*.msix
             src-tauri/target/store/*/upload/*.msixbundle

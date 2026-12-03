@@ -32,7 +32,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [],
     "publisher": "Smileher",
     "shortDescription": "第三方、非官方 IT之家桌面客户端",
     "icon": [

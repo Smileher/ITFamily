@@ -8,7 +8,7 @@ import { chromium } from "playwright";
 
 const executable = path.resolve(
   process.env.ITHOME_NATIVE_EXE ||
-    "src-tauri/target/x86_64-pc-windows-msvc/release/ithome-desktop.exe",
+    "src-tauri/target/x86_64-pc-windows-msvc/release/ITFamily.exe",
 );
 const sessionRoot = path.join(
   process.env.LOCALAPPDATA,

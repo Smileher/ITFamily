@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
 // Read public articles only. Never change preferences, account lists or drafts.
-const executable = path.resolve(process.env.ITHOME_MEMORY_EXE || "src-tauri/target/x86_64-pc-windows-msvc/release/ithome-desktop.exe");
+const executable = path.resolve(process.env.ITHOME_MEMORY_EXE || "src-tauri/target/x86_64-pc-windows-msvc/release/ITFamily.exe");
 const output = process.env.ITHOME_MEMORY_REPORT || "test-results/native-memory.json";
 const ids = (process.env.ITHOME_MEMORY_IDS || "1031476,1031475,1031474,1031473,1031472,1031471").split(",").map(Number);
 const sessionRoot = path.join(process.env.LOCALAPPDATA, "com.smileher.ithomedesktop");
