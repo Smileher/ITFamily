@@ -845,6 +845,20 @@ img {
   gap: 8px;
   flex-wrap: wrap;
 }
+.about-links .store-update-button {
+  width: 161px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+.store-update-button img { display: block; width: 100%; height: 100%; }
+.store-update-button .store-badge-dark { display: none; }
+.theme-dark .store-update-button .store-badge-light { display: none; }
+.theme-dark .store-update-button .store-badge-dark { display: block; }
+.store-update-button:hover { opacity: .85; }
 .about-update {
   display: flex;
   gap: 7px;

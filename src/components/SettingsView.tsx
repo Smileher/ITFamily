@@ -6,6 +6,8 @@ import { listen } from "@tauri-apps/api/event";
 import { bytesLabel, errorText } from "../domain";
 import type { Profile, Settings, Stats } from "../types";
 import appLogo from "../assets/app.svg";
+import storeLight from "../assets/store-zh-light.svg";
+import storeDark from "../assets/store-zh-dark.svg";
 
 const categories = [
   ["appearance", "外观", ColorRegular], ["reading", "阅读", TextFontRegular],
@@ -156,13 +158,13 @@ export default function SettingsView({ settings, channel, version, onChange, onR
           </div>
         </>}
         {category === "about" && <>
-          <div className="about-card"><img src={appLogo} className="app-logo" alt="客户端图标" /><div><strong>ITFamily</strong><p>v{version} · {channel === "store" ? "Microsoft Store 版" : channel === "preview" ? "浏览器预览" : "独立分发版"}</p></div></div>
-          <p className="about-note">本应用为第三方、非官方作品，与 IT之家及软媒无隶属关系。资讯、评论及相关品牌归原权利人所有。</p>
+          <div className="about-card"><img src={appLogo} className="app-logo" alt="客户端图标" /><div><strong>ITFamily</strong><p>v{version} · {channel === "store" ? "Microsoft Store 版" : channel === "macos" ? "macOS Apple Silicon 版" : channel === "preview" ? "浏览器预览" : "本地开发构建"}</p></div></div>
+          <p className="about-note">ITFamily 是 IT之家的第三方、非官方客户端，与 IT之家及软媒无隶属关系。内容与相关品牌归原权利人所有。</p>
           <div className="about-links">
-            <Button icon={<ArrowUpRightRegular />} onClick={() => void backend.external("https://smileher.github.io/ITHomeDesktop/").catch((error) => onError(errorText(error)))}>产品网站</Button>
-            <Button icon={<ArrowSyncRegular />} onClick={() => void backend.checkUpdates().catch((error) => onError(errorText(error)))}>检查更新</Button>
+            <Button icon={<ArrowUpRightRegular />} onClick={() => void backend.external("https://smileher.github.io/ITFamily/").catch((error) => onError(errorText(error)))}>官网</Button>
+            {channel === "store" ? <button type="button" className="store-update-button" aria-label="检查更新" title="在 Microsoft Store 中打开 ITFamily" onClick={() => void backend.checkUpdates().catch((error) => onError(errorText(error)))}><img className="store-badge-light" src={storeLight} alt="" /><img className="store-badge-dark" src={storeDark} alt="" /></button> : <Button icon={<ArrowSyncRegular />} onClick={() => void backend.checkUpdates().catch((error) => onError(errorText(error)))}>检查更新</Button>}
           </div>
-          <div className="muted about-update"><CheckmarkCircleRegular />{channel === "store" ? "检查更新将打开 Microsoft Store，在商店获取此应用的更新。" : "检查更新将打开产品网站，可下载新版便携包。"}</div>
+          <div className="muted about-update"><CheckmarkCircleRegular />{channel === "store" ? "更新由 Microsoft Store 管理，点击可前往商店获取更新。" : "检查更新将打开官网，在下载区查看新版。"}</div>
         </>}
       </div>
     </div>

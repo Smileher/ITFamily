@@ -434,7 +434,7 @@ export const backend = {
   },
   async checkUpdates(): Promise<void> {
     if (native) return invoke("check_for_updates");
-    return this.external("https://smileher.github.io/ITHomeDesktop/#download");
+    return this.external("https://smileher.github.io/ITFamily/#download");
   },
   async image(url: string): Promise<string> {
     if (!native) return url;

@@ -111,6 +111,8 @@ fn bootstrap(window: tauri::Webview, state: State<'_, AppState>) -> Result<Boots
         profile: state.api.auth.profile()?,
         channel: if option_env!("ITHOME_STORE_BUILD") == Some("1") {
             "store"
+        } else if cfg!(target_os = "macos") {
+            "macos"
         } else {
             "standalone"
         }
@@ -587,7 +589,7 @@ fn check_for_updates(window: tauri::Webview, app: AppHandle) -> Result<()> {
     let url = if option_env!("ITHOME_STORE_BUILD") == Some("1") {
         "ms-windows-store://pdp/?productid=9PL7J9WNJTJC"
     } else {
-        "https://smileher.github.io/ITHomeDesktop/#download"
+        "https://smileher.github.io/ITFamily/#download"
     };
     app.opener().open_url(url, None::<&str>).map_err(AppError::storage)
 }

@@ -5,6 +5,7 @@ import { defaultSettings } from "../src/types.ts";
 import { checkAccountNavigation } from "./account-navigation.mjs";
 import { checkReplyProfiles } from "./reply-profiles.mjs";
 import { checkCommentFixes } from "./comment-fixes.mjs";
+import { checkAboutUpdates } from "./about-updates.mjs";
 
 const base = process.env.ITHOME_TEST_URL || "http://127.0.0.1:5173";
 const browser = await chromium.launch({ headless: true, channel: "msedge" });
@@ -162,7 +163,7 @@ try {
             return {
               settings: state.settings,
               profile: { id: 1, nick: "界面测试账号" },
-              channel: "preview",
+              channel: sessionStorage.getItem("fixture-channel") || "preview",
               version: "test",
               warnings: [],
             };
@@ -657,9 +658,9 @@ try {
     await fixture.locator(".settings-sections").getByRole("button", { name, exact: false }).click();
     await fixture.screenshot({ path: 'test-results/settings-' + name + '.png' });
   }
-  assert.deepEqual(await fixture.locator(".about-links button").allTextContents(), ["产品网站", "检查更新"], "aboutWebsiteAndUpdate: expose one website and the update action");
-  await fixture.getByRole("button", { name: "产品网站", exact: true }).click();
-  assert.ok(await fixture.evaluate(() => window.__fixture.calls.some(call => call.command === "open_external" && call.url === "https://smileher.github.io/ITHomeDesktop/")), "aboutWebsiteAndUpdate: opens GitHub Pages");
+  assert.deepEqual(await fixture.locator(".about-links button").allTextContents(), ["官网", "检查更新"], "aboutWebsiteAndUpdate: expose one website and the update action");
+  await fixture.getByRole("button", { name: "官网", exact: true }).click();
+  assert.ok(await fixture.evaluate(() => window.__fixture.calls.some(call => call.command === "open_external" && call.url === "https://smileher.github.io/ITFamily/")), "aboutWebsiteAndUpdate: opens GitHub Pages");
   await fixture.getByRole("button", { name: "检查更新", exact: true }).click();
   assert.ok(await fixture.evaluate(() => window.__fixture.calls.some(call => call.command === "check_for_updates")), "aboutWebsiteAndUpdate: uses the channel-aware native action");
   const writesBeforeReadonly = await fixture.evaluate(() => window.__fixture.calls.filter((call) => call.command === "circle_action").length);
@@ -702,7 +703,9 @@ try {
     "Mobile navigation must remain compact",
   );
   assert.deepEqual(errors, []);
+  const aboutUpdates = await checkAboutUpdates(fixture);
   report.fixtures = {
+    ...aboutUpdates,
     ...accountNavigation,
     ...replyProfiles,
     ...commentFixes,
