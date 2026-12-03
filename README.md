@@ -23,6 +23,8 @@ ITFamily is a third-party Windows, Apple Silicon macOS and Linux x64 desktop cli
 
 Requires Node.js 24, pnpm 11, stable Rust, MSVC C++ tools, Windows SDK and WebView2.
 
+在 VS Code 中打开项目根目录，首次执行 `pnpm install`，然后按 F5（或“运行 → 启动调试”），选择“ITFamily: 桌面开发运行（热更新）”。此配置与 RemindOn 使用相同的开发启动方式：自动启动 Vite 和 Tauri Debug 桌面窗口，前端修改即时更新，Rust 修改自动重新编译，无需生成安装包。首次启动仍需编译 Rust。此入口提供开发运行与热更新；Rust 断点需要另配原生调试器。
+
 ```sh
 pnpm install
 pnpm tauri:dev

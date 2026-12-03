@@ -1,0 +1,15 @@
+{
+  "version": "2.0.0",
+  "options": { "cwd": "${workspaceFolder}" },
+  "tasks": [
+    {
+      "label": "ITFamily: 桌面开发运行（热更新）",
+      "type": "shell",
+      "command": "pnpm",
+      "args": ["tauri:dev"],
+      "problemMatcher": [],
+      "runOptions": { "instanceLimit": 1 },
+      "presentation": { "reveal": "always", "panel": "dedicated" }
+    }
+  ]
+}
