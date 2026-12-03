@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, Spinner } from "@fluentui/react-components";
 import {
   ArrowLeftRegular,
@@ -23,6 +23,9 @@ import { CommentText, DeviceSource } from "./Comments";
 import UserAvatar from "./UserAvatar";
 import CircleComposer from "./CircleComposer";
 import PostContent from "./CirclePostContent";
+
+// Keep reading progress in this process, scoped to both the account and post.
+const readingPositions = new Map<string, { top: number; page: number; sort: number; comment?: string; offset?: number }>();
 function Identity({ post }: { post: CirclePost }) {
   return (
     <div className="circle-identity">
@@ -201,6 +204,48 @@ export default function CircleView({
   const detailGeneration = useRef(0);
   const commentGeneration = useRef(0);
   const scroll = useRef<HTMLDivElement>(null);
+  const restoring = useRef(false);
+  const loadedComments = useRef("");
+  const readingKey = `${profile.id}:${selected?.id || 0}`;
+  useLayoutEffect(() => {
+    restoring.current = true;
+    loadedComments.current = "";
+    scroll.current?.scrollTo(0, 0);
+  }, [readingKey]);
+  useEffect(() => {
+    const root = scroll.current;
+    if (!selected || !root || !restoring.current) return;
+    if (initialComment && selected.id === initialId) { restoring.current = false; return; }
+    if (detailLoading || commentsLoading || loadedComments.current !== readingKey) return;
+    const saved = readingPositions.get(readingKey);
+    const stop = () => {
+      restoring.current = false;
+      observer.disconnect();
+    };
+    const restore = () => {
+      const anchor = saved?.comment ? root.querySelector<HTMLElement>(`[data-circle-comment-id="${saved.comment}"]`) : null;
+      const wanted = anchor ? root.scrollTop + anchor.getBoundingClientRect().top - root.getBoundingClientRect().top - (saved?.offset || 0) : saved?.top || 0;
+      const top = Math.max(0, Math.min(wanted, root.scrollHeight - root.clientHeight));
+      root.scrollTop = top;
+      const pendingImages = top > 0 && Array.from(root.querySelectorAll("img, .image-placeholder")).some((element) =>
+        element.getBoundingClientRect().top < (anchor?.getBoundingClientRect().bottom || root.getBoundingClientRect().bottom) &&
+        (!(element instanceof HTMLImageElement) || !element.complete));
+      if (Math.abs(root.scrollTop - top) < 2 && !pendingImages) stop();
+    };
+    // Keep the saved floor aligned while images above it settle.
+    const observer = new ResizeObserver(restore);
+    for (const child of root.children) observer.observe(child);
+    root.addEventListener("wheel", stop, { passive: true });
+    root.addEventListener("pointerdown", stop);
+    root.addEventListener("keydown", stop);
+    restore();
+    return () => {
+      observer.disconnect();
+      root.removeEventListener("wheel", stop);
+      root.removeEventListener("pointerdown", stop);
+      root.removeEventListener("keydown", stop);
+    };
+  }, [readingKey, detailLoading, commentsLoading, initialId, initialComment]);
   function startCompose(post?: CirclePost) {
     if (readOnly) { setError("只读模式已开启，请在设置中关闭后操作"); return; }
     if (!profile.id) { onLogin(); return; }
@@ -308,7 +353,10 @@ export default function CircleView({
     void backend
       .circle<CirclePost>("detail", initialId)
       .then((value) => {
-        if (token === detailGeneration.current) setSelected(value.data);
+        if (token === detailGeneration.current) {
+          setSort(readingPositions.get(`${profile.id}:${initialId}`)?.sort || 0);
+          setSelected(value.data);
+        }
       })
       .catch((e) => {
         if (token === detailGeneration.current) setError(errorText(e));
@@ -319,10 +367,10 @@ export default function CircleView({
   }, [initialId]);
   async function open(post: CirclePost) {
     const token = ++detailGeneration.current;
+    setSort(readingPositions.get(`${profile.id}:${post.id}`)?.sort ?? sort);
     setSelected(post);
     setDetailLoading(true);
     setError("");
-    scroll.current?.scrollTo(0, 0);
     try {
       const value = await backend.circle<CirclePost>("detail", post.id);
       if (token === detailGeneration.current) setSelected(value.data);
@@ -338,30 +386,32 @@ export default function CircleView({
     setCommentsLoading(true);
     setCommentError("");
     try {
-      const next = append ? commentPage + 1 : 1;
-      const value = await backend.circle<CircleComments & { total?: number }>(
-        "comments",
-        selected.id,
-        next,
-        sort,
-      );
-      if (token !== commentGeneration.current) return;
-      if (!Array.isArray(value.data.list))
-        throw new Error("圈子评论响应格式已变化");
+      let next = append ? commentPage + 1 : 1;
+      const saved = readingPositions.get(readingKey);
+      const lastPage = !append && saved?.sort === sort ? saved.page : next;
+      const incoming: CirclePost[] = [];
+      let hasMore = false;
+      do {
+        const value = await backend.circle<CircleComments & { total?: number }>("comments", selected.id, next, sort);
+        if (token !== commentGeneration.current) return;
+        if (!Array.isArray(value.data.list)) throw new Error("圈子评论响应格式已变化");
+        incoming.push(...value.data.list);
+        hasMore = value.data.list.length > 0 && (value.data.total === undefined ? value.data.list.length >= 20 : next * 20 < value.data.total);
+        if (!hasMore || next >= lastPage) break;
+        next += 1;
+      } while (true);
       setComments((current) =>
-        [...new Map([...(append ? current : []), ...value.data.list].map((comment) => [comment.id, comment])).values()],
+        [...new Map([...(append ? current : []), ...incoming].map((comment) => [comment.id, comment])).values()],
       );
       setCommentPage(next);
-      setCommentMore(
-        value.data.list.length > 0 &&
-          (value.data.total === undefined
-            ? value.data.list.length >= 20
-            : next * 20 < value.data.total),
-      );
+      setCommentMore(hasMore);
     } catch (e) {
       if (token === commentGeneration.current) setCommentError(errorText(e));
     } finally {
-      if (token === commentGeneration.current) setCommentsLoading(false);
+      if (token === commentGeneration.current) {
+        loadedComments.current = readingKey;
+        setCommentsLoading(false);
+      }
     }
   }
   useEffect(() => {
@@ -391,10 +441,10 @@ export default function CircleView({
     return () => { live = false; };
   }, [selected?.id, initialId, initialComment, blockedIds, targetRetry]);
   useEffect(() => {
-    if (!initialComment || targetLoading) return;
+    if (!initialComment || selected?.id !== initialId || targetLoading) return;
     const frame = requestAnimationFrame(() => targetSection.current?.scrollIntoView({ block: "start" }));
     return () => cancelAnimationFrame(frame);
-  }, [initialComment, targetLoading, target, targetError]);
+  }, [initialComment, initialId, selected?.id, targetLoading, target, targetError]);
   const menus =
     tab === "latest"
       ? ([
@@ -429,29 +479,31 @@ export default function CircleView({
           disabled={loading}
           onClick={() => void load(false, true)}
         />
-      </header>
-      <div className={`circle-overview ${selected ? "has-selection" : ""}`}>
-        <div className="channel-tabs" role="tablist" aria-label="圈子分类">
-          {(["latest", "recommend"] as const).map((id) => (
-            <button
-              key={id}
-              role="tab"
-              aria-selected={!topic && tab === id}
-              onClick={() => {
-                setTopic(null);
-                setTab(id);
-                setMenu(id === "latest" ? 2000000002 : 2000000012);
-              }}
-            >
-              {id === "latest" ? "最新" : "推荐"}
-            </button>
-          ))}
-          {topic && (
-            <button role="tab" aria-selected onClick={() => setTopic(null)}>
-              {topic.name} ×
-            </button>
-          )}
+        <div className={`circle-overview ${selected ? "has-selection" : ""}`}>
+          <div className="channel-tabs" role="tablist" aria-label="圈子分类">
+            {(["latest", "recommend"] as const).map((id) => (
+              <button
+                key={id}
+                role="tab"
+                aria-selected={!topic && tab === id}
+                onClick={() => {
+                  setTopic(null);
+                  setTab(id);
+                  setMenu(id === "latest" ? 2000000002 : 2000000012);
+                }}
+              >
+                {id === "latest" ? "最新" : "推荐"}
+              </button>
+            ))}
+            {topic && (
+              <button role="tab" aria-selected onClick={() => setTopic(null)}>
+                {topic.name} ×
+              </button>
+            )}
+          </div>
         </div>
+      </header>
+      <div className={`circle-topic-overview ${selected ? "has-selection" : ""}`}>
         {!topic && !!topics.length && (
           <section className="circle-topics" aria-label="热门话题">
             <h2>热门话题</h2>
@@ -570,7 +622,6 @@ export default function CircleView({
         </div>
         <div
           className={`circle-detail ${selected ? "is-open" : ""}`}
-          ref={scroll}
         >
           {selected ? (
             <>
@@ -588,7 +639,16 @@ export default function CircleView({
                 </Button>
                 <span className="muted tiny">帖子详情</span>
               </header>
-              <div className="circle-reading">
+              <div className="circle-reading" ref={scroll} onScroll={({ currentTarget }) => {
+                if (restoring.current) return;
+                const bounds = currentTarget.getBoundingClientRect();
+                const anchor = document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + 24)?.closest<HTMLElement>("[data-circle-comment-id]");
+                readingPositions.set(readingKey, {
+                  top: currentTarget.scrollTop, page: commentPage, sort,
+                  comment: anchor?.dataset.circleCommentId,
+                  offset: anchor ? anchor.getBoundingClientRect().top - bounds.top : undefined,
+                });
+              }}>
                 {error && <p className="inline-error" role="alert">{error}</p>}
                 <Identity post={selected} />
                 <PostContent post={selected} onImage={onImage} onTopic={(value) => { setSelected(null); setTopic(value); }} />
@@ -614,7 +674,10 @@ export default function CircleView({
                       <button
                         key={id}
                         aria-pressed={sort === id}
-                        onClick={() => setSort(Number(id))}
+                        onClick={() => {
+                          readingPositions.delete(readingKey);
+                          setSort(Number(id));
+                        }}
                       >
                         {name}
                       </button>
@@ -627,7 +690,7 @@ export default function CircleView({
                     <Button onClick={() => void loadComments()}>重试</Button>
                   </div>
                 )}
-                {initialComment && <div className="located-comment" ref={targetSection} aria-label="定位的回帖">
+                {initialComment && selected.id === initialId && <div className="located-comment" ref={targetSection} aria-label="定位的回帖">
                   <h3 className="comment-section-title">正在查看的回帖</h3>
                   {targetLoading && <Spinner size="tiny" label="正在定位回帖" />}
                   {targetError && <div className="inline-error" role="alert">{targetError}<Button size="small" onClick={() => setTargetRetry((value) => value + 1)}>重试定位</Button></div>}

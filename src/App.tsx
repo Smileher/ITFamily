@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { flushSync } from "react-dom";
 import { themeOrigin, transitionTheme } from "./theme-transition";
@@ -175,7 +175,45 @@ export default function App() {
   const settingsQueue = useRef<Promise<unknown>>(Promise.resolve());
   const settingsGeneration = useRef(0);
   const articleScroll = useRef<HTMLDivElement>(null);
-  const positions = useRef(new Map<number, number>());
+  const positions = useRef(new Map<string, { top: number; comment?: string; offset?: number }>());
+  const restoringArticle = useRef(false);
+  const [readingReady, setReadingReady] = useState(0);
+  useLayoutEffect(() => {
+    const root = articleScroll.current;
+    if (targetComment) { restoringArticle.current = false; return; }
+    if (!article || articleLoading || !root || sourceReading?.kind === "post") return;
+    const saved = positions.current.get(`${profile.id}:${article.data.item.id}`);
+    root.scrollTop = 0;
+    if (readingReady !== article.data.item.id) return;
+    const stop = () => {
+      restoringArticle.current = false;
+      observer.disconnect();
+    };
+    const restore = () => {
+      const anchor = saved?.comment ? root.querySelector<HTMLElement>(`[data-comment-id="${saved.comment}"]`) : null;
+      const wanted = anchor ? root.scrollTop + anchor.getBoundingClientRect().top - root.getBoundingClientRect().top - (saved?.offset || 0) : saved?.top || 0;
+      const top = Math.max(0, Math.min(wanted, root.scrollHeight - root.clientHeight));
+      root.scrollTop = top;
+      const pendingImages = top > 0 && Array.from(root.querySelectorAll("img, .image-placeholder")).some((element) =>
+        element.getBoundingClientRect().top < (anchor?.getBoundingClientRect().bottom || root.getBoundingClientRect().bottom) &&
+        (!(element instanceof HTMLImageElement) || !element.complete));
+      if (Math.abs(root.scrollTop - top) < 2 && !pendingImages) stop();
+    };
+    // Wait for comment pages and delayed images before finishing restoration.
+    const observer = new ResizeObserver(restore);
+    const content = root.querySelector(".reader");
+    if (content) observer.observe(content);
+    root.addEventListener("wheel", stop, { passive: true });
+    root.addEventListener("pointerdown", stop);
+    root.addEventListener("keydown", stop);
+    restore();
+    return () => {
+      observer.disconnect();
+      root.removeEventListener("wheel", stop);
+      root.removeEventListener("pointerdown", stop);
+      root.removeEventListener("keydown", stop);
+    };
+  }, [article?.data.item.id, articleLoading, readingReady, profile.id, targetComment, sourceReading?.kind]);
   const searchInput = useRef<HTMLInputElement>(null);
   const closing = useRef(false);
   const registerFlush = useCallback((value: () => Promise<void>) => {
@@ -424,6 +462,10 @@ export default function App() {
     }
     setCommentComposeRequest({ id: 0, sequence: 0 });
     setTargetComment(undefined);
+    if (selectedRef.current && articleScroll.current && !restoringArticle.current) {
+      const key = `${profile.id}:${selectedRef.current}`;
+      positions.current.set(key, { ...positions.current.get(key), top: articleScroll.current.scrollTop });
+    }
     if (!fromSource && selectedRef.current === id && article) {
       articleGeneration.current += 1;
       setSelected(null);
@@ -432,12 +474,9 @@ export default function App() {
       setArticleLoading(false);
       return;
     }
-    if (selectedRef.current && articleScroll.current)
-      positions.current.set(
-        selectedRef.current,
-        articleScroll.current.scrollTop,
-      );
     const token = ++articleGeneration.current;
+    restoringArticle.current = true;
+    setReadingReady(0);
     setSelected(id);
     selectedRef.current = id;
     setArticleLoading(true);
@@ -446,10 +485,6 @@ export default function App() {
       const value = await backend.article(id);
       if (token !== articleGeneration.current) return;
       setArticle(value);
-      requestAnimationFrame(() => {
-        if (articleScroll.current)
-          articleScroll.current.scrollTop = positions.current.get(id) || 0;
-      });
       setStatus(
         value.stale
           ? "离线缓存 · " +
@@ -1035,7 +1070,17 @@ export default function App() {
             onPointerUp={() => { draggingSplit.current = false; }}
             onPointerCancel={() => { draggingSplit.current = false; }}
           />
-        <main className={`detail-pane${sourceReading ? " source-reading" : ""}`} ref={articleScroll}>
+        <main className={`detail-pane${sourceReading ? " source-reading" : ""}`} ref={articleScroll} onScroll={({ currentTarget }) => {
+          if (article && !articleLoading && !restoringArticle.current && (sourceReading?.kind === "news" || ["news", "history", "deals"].includes(view))) {
+            const bounds = currentTarget.getBoundingClientRect();
+            const anchor = document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + 24)?.closest<HTMLElement>("[data-comment-id]");
+            positions.current.set(`${profile.id}:${article.data.item.id}`, {
+              top: currentTarget.scrollTop,
+              comment: anchor?.dataset.commentId,
+              offset: anchor ? anchor.getBoundingClientRect().top - bounds.top : undefined,
+            });
+          }
+        }}>
 
           <div className="source-page" hidden={!!sourceReading}>
 
@@ -1108,7 +1153,7 @@ export default function App() {
                 <Comments key={article.data.item.id} article={articleForComments!} profile={profile}
                   refreshKey={commentsKey} onLogin={openLogin} onError={showError} onImage={showImage}
                   registerFlush={registerFlush} readOnly={settings.readOnly} blockedIds={blockedIds} showComposer={settings.showCommentComposer}
-                  targetId={targetComment} composeRequest={commentComposeRequest.id === article.data.item.id ? commentComposeRequest.sequence : 0} onInCommentsChange={setInComments} onCountChange={updateCommentCount} />
+                  targetId={targetComment} composeRequest={commentComposeRequest.id === article.data.item.id ? commentComposeRequest.sequence : 0} onInCommentsChange={setInComments} onCountChange={updateCommentCount} onReadingReady={setReadingReady} />
               </article>
               <div className="article-toolbar">
                 <Tooltip content={focused ? "恢复列表" : "专注阅读"} relationship="label">

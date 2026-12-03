@@ -14,6 +14,8 @@ import officialEmojis from "../emoji.json";
 import UserAvatar from "./UserAvatar";
 import EmojiPicker from "./EmojiPicker";
 
+const readingPages = new Map<string, { pages: number; tab: "new" | "earliest" }>();
+
 export interface DraftSnapshot {
   id: number;
   reply: number;
@@ -293,6 +295,7 @@ export default function Comments({
   composeRequest = 0,
   onInCommentsChange,
   onCountChange,
+  onReadingReady,
   targetId,
 }: {
   article: Article;
@@ -308,6 +311,7 @@ export default function Comments({
   composeRequest?: number;
   onInCommentsChange?: (visible: boolean) => void;
   onCountChange?: (id: number, count: number) => void;
+  onReadingReady?: (id: number) => void;
   targetId?: number;
 }) {
   const [target, setTarget] = useState<OfficialComment | null>(null);
@@ -345,7 +349,9 @@ export default function Comments({
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [more, setMore] = useState(false);
-  const [tab, setTab] = useState<"new" | "earliest">("new");
+  const readingKey = `${profile.id}:${article.item.id}`;
+  const [tab, setTab] = useState<"new" | "earliest">(() => readingPages.get(readingKey)?.tab || "new");
+  const loadedPages = useRef(0);
   const [reply, setReply] = useState<OfficialComment | null>(null);
   const [body, setBody] = useState("");
   const [draftStatus, setDraftStatus] = useState("");
@@ -456,32 +462,46 @@ export default function Comments({
     setLoading(true);
     setError("");
     try {
-      const cursor = append ? page?.comments.at(-1)?.id || 0 : 0;
-      const value = await backend.comments(
-        article.item.id,
-        article.sn,
-        cursor,
-        tab === "earliest",
-      );
-      if (token !== generation.current) return;
+      let cursor = append ? page?.comments.at(-1)?.id || 0 : 0;
+      const saved = readingPages.get(readingKey);
+      const targetPages = !append && saved?.tab === tab ? saved.pages : 1;
+      let value: CommentsPage | null = null;
+      let count = 0;
+      let hasMore = false;
+      do {
+        const incoming = await backend.comments(article.item.id, article.sn, cursor, tab === "earliest");
+        if (token !== generation.current) return;
+        const comments = incoming.comments || [];
+        hasMore = comments.length > 0 && comments.some((comment) => !value?.comments.some((old) => old.id === comment.id));
+        value = value ? { ...incoming, hotComments: value.hotComments, comments: mergeComments(value.comments, comments) } : { ...incoming, comments };
+        count += 1;
+        cursor = comments.at(-1)?.id || 0;
+        if (!hasMore || count >= targetPages) break;
+      } while (true);
       const floors = [...(value.comments || []), ...(value.hotComments || [])].map((comment) => Number(comment.floorStr?.match(/\d+/)?.[0]) || 0);
       // hotCount is the hot-list limit (currently 10), not the article total.
       const knownCount = Math.max(article.item.comments, ...floors);
       if (!append) onCountChange?.(article.item.id, knownCount);
+      const result = value;
       setPage((old) => ({
-        ...value,
+        ...result,
         comments: append
-          ? mergeComments(old?.comments || [], value.comments || [])
-          : value.comments || [],
-        hotComments: append ? old?.hotComments : value.hotComments,
+          ? mergeComments(old?.comments || [], result.comments)
+          : result.comments,
+        hotComments: append ? old?.hotComments : result.hotComments,
       }));
-      setMore((value.comments || []).length > 0 && (!append || value.comments.some(
+      loadedPages.current = append ? loadedPages.current + count : count;
+      readingPages.set(readingKey, { pages: loadedPages.current, tab });
+      setMore(hasMore && (!append || value.comments.some(
         (comment) => !page?.comments.some((old) => old.id === comment.id),
       )));
     } catch (e) {
       if (token === generation.current) setError(errorText(e));
     } finally {
-      if (token === generation.current) setLoading(false);
+      if (token === generation.current) {
+        setLoading(false);
+        onReadingReady?.(article.item.id);
+      }
     }
   }
   useEffect(() => {
@@ -490,7 +510,7 @@ export default function Comments({
     return () => {
       generation.current += 1;
     };
-  }, [article.item.id, tab, refreshKey]);
+  }, [article.item.id, profile.id, tab, refreshKey]);
   useEffect(() => {
     if (loading || !more || !page || !loadMore.current) return;
     const observer = new IntersectionObserver((entries) => {
