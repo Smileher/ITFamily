@@ -7,6 +7,7 @@ import { checkReplyProfiles } from "./reply-profiles.mjs";
 import { checkCommentFixes } from "./comment-fixes.mjs";
 import { checkAboutUpdates } from "./about-updates.mjs";
 import { checkThemeUI } from "./theme-ui.mjs";
+import { checkDiagnostics } from "./diagnostics-ui.mjs";
 
 const base = process.env.ITHOME_TEST_URL || "http://127.0.0.1:5173";
 const browser = await chromium.launch({ headless: true, channel: "msedge" });
@@ -141,6 +142,12 @@ try {
           return value;
         },
         async invoke(command, args = {}) {
+          if (["open_diagnostics", "clear_diagnostics", "report_diagnostic"].includes(command)) { state.calls.push({ command, ...args }); return; }
+          if (command === "export_diagnostics") {
+            state.calls.push({ command });
+            if (state.diagnosticMode === "error") throw new Error("private-token export error fixture");
+            return state.diagnosticMode !== "cancel";
+          }
           if (command === "embedded_official" || command === "share_article") { state.calls.push({ command, ...args }); return; }
           if (command === "notice_sync" || command === "notice_status") return { badges: { ...state.badges }, notificationError: "" };
           if (command === "take_notification_target") return null;
@@ -708,7 +715,9 @@ try {
   assert.deepEqual(errors, []);
   const themeChecks = await checkThemeUI(fixture);
   const aboutUpdates = await checkAboutUpdates(fixture);
+  const diagnosticsChecks = await checkDiagnostics(fixture);
   report.fixtures = {
+    ...diagnosticsChecks,
     ...aboutUpdates,
     ...themeChecks,
     ...accountNavigation,

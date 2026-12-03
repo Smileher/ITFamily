@@ -12,7 +12,7 @@ import storeDark from "../assets/store-zh-dark.svg";
 
 const categories = [
   ["appearance", "外观", ColorRegular], ["reading", "阅读", TextFontRegular],
-  ["account", "账号", PersonRegular], ["notifications", "通知", AlertRegular], ["storage", "存储", StorageRegular], ["about", "关于", InfoRegular],
+  ["account", "账号", PersonRegular], ["notifications", "通知", AlertRegular], ["storage", "存储", StorageRegular], ["diagnostics", "诊断", InfoRegular], ["about", "关于", InfoRegular],
 ] as const;
 type Category = typeof categories[number][0];
 export default function SettingsView({ settings, channel, version, onChange, onReset, onError, onConfirm, profile, onLogin, onBlacklist, notificationStatus, initialCategory, onThemeChange }: {
@@ -29,6 +29,17 @@ export default function SettingsView({ settings, channel, version, onChange, onR
   const [testDelayed, setTestDelayed] = useState(false);
   const [testBusy, setTestBusy] = useState(false);
   const [testStatus, setTestStatus] = useState("");
+  const [diagnosticBusy, setDiagnosticBusy] = useState(false);
+  const [diagnosticStatus, setDiagnosticStatus] = useState("");
+  const diagnosticAction = async (action: "export" | "open" | "clear") => {
+    setDiagnosticBusy(true);
+    try {
+      if (action === "export") setDiagnosticStatus(await backend.exportDiagnostics() ? "诊断包已导出，可将 ZIP 文件附在问题反馈中。" : "已取消导出。");
+      else if (action === "open") { await backend.openDiagnostics(); setDiagnosticStatus("已打开日志目录。"); }
+      else { await backend.clearDiagnostics(); setDiagnosticStatus("诊断日志已清空，后续事件会重新记录。"); }
+    } catch (error) { setDiagnosticStatus("操作未完成，请重试。"); onError(errorText(error)); }
+    finally { setDiagnosticBusy(false); }
+  };
   const [stats, setStats] = useState<Stats | null>(null);
   const [tailPreview, setTailPreview] = useState("正在读取官方预览…");
   const [detectedModel, setDetectedModel] = useState("");
@@ -134,7 +145,7 @@ export default function SettingsView({ settings, channel, version, onChange, onR
           </div>
           <h3 className="notification-section-title">接收哪些内容</h3>
           <div className="setting-group">
-            {toggle("notifyNews", "官方热点推送", "由 IT之家服务端选定。Windows 支持标题、摘要及可用图片；macOS 使用文字通知。", !settings.notificationsEnabled)}
+            {toggle("notifyNews", "官方热点推送", "由 IT之家服务端选定。Windows 支持标题、摘要及可用图片；macOS、Linux 使用文字通知。", !settings.notificationsEnabled)}
             {toggle("notifyReplies", "评论与帖子回复", "登录后检查新闻评论和圈子回复，未读数增加时提醒；回复摘要可能显示在系统通知中心。", !settings.notificationsEnabled)}
             {toggle("notifyMessages", "会话与系统消息", "登录后检查官方会话和系统通知的未读数，只提示有新消息，点击后查看正文。", !settings.notificationsEnabled)}
           </div>
@@ -159,8 +170,17 @@ export default function SettingsView({ settings, channel, version, onChange, onR
             <div className="setting-row"><div><strong>恢复默认设置</strong><p>保留原配置备份，收藏和历史不受影响</p></div><Button onClick={() => onConfirm("恢复默认设置并保留配置备份？", onReset)}>恢复默认</Button></div>
           </div>
         </>}
+        {category === "diagnostics" && <>
+          <p className="settings-description">遇到问题时，导出诊断包协助排查。日志保存在本机，不会自动上传。</p>
+          <div className="setting-group">
+            <div className="setting-row"><div><strong>导出诊断日志包</strong><p>包含版本、平台、WebView 版本和错误类型；不含账号、Cookie、正文、草稿或数据库。</p></div><Button disabled={!native || diagnosticBusy} onClick={() => void diagnosticAction("export")}>导出诊断包</Button></div>
+            <div className="setting-row"><div><strong>本地日志</strong><p>每个文件最多 1 MiB，最多保留 5 个文件，达到上限后自动淘汰旧日志。</p></div><Button disabled={!native || diagnosticBusy} onClick={() => void diagnosticAction("open")}>打开日志目录</Button></div>
+            <div className="setting-row"><div><strong>清空诊断日志</strong><p>仅清理诊断日志，保留设置、登录状态和阅读数据。</p></div><Button disabled={!native || diagnosticBusy} onClick={() => onConfirm("清空本机诊断日志？", () => diagnosticAction("clear"))}>清空日志</Button></div>
+          </div>
+          <p className="muted" role="status">{!native ? "请在桌面客户端使用诊断功能。" : diagnosticBusy ? "正在处理…" : diagnosticStatus}</p>
+        </>}
         {category === "about" && <>
-          <div className="about-card"><img src={appLogo} className="app-logo" alt="客户端图标" /><div><strong>ITFamily</strong><p>v{version} · {channel === "store" ? "Microsoft Store 版" : channel === "macos" ? "macOS Apple Silicon 版" : channel === "preview" ? "浏览器预览" : channel === "standalone" ? "Windows 便携版" : "本地开发构建"}</p></div></div>
+          <div className="about-card"><img src={appLogo} className="app-logo" alt="客户端图标" /><div><strong>ITFamily</strong><p>v{version} · {channel === "store" ? "Microsoft Store 版" : channel === "macos" ? "macOS Apple Silicon 版" : channel === "linux" ? "Linux x64 预览版" : channel === "preview" ? "浏览器预览" : channel === "standalone" ? "Windows 便携版" : "本地开发构建"}</p></div></div>
           <p className="about-note">ITFamily 是 IT之家的第三方、非官方客户端，与 IT之家及软媒无隶属关系。内容与相关品牌归原权利人所有。</p>
           <div className="about-links">
             <Button icon={<ArrowUpRightRegular />} onClick={() => void backend.external("https://smileher.github.io/ITFamily/").catch((error) => onError(errorText(error)))}>官网</Button>

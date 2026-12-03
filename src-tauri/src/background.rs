@@ -27,7 +27,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         .icon(icon)
         .tooltip("ITFamily · 后台通知")
         .menu(&menu)
-        .show_menu_on_left_click(false)
+        .show_menu_on_left_click(cfg!(target_os = "linux"))
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => show_main(app, None),
             "notifications" => show_main(app, Some("settings:notifications".into())),
@@ -58,6 +58,7 @@ pub fn show_main(app: &AppHandle, target: Option<String>) {
 }
 
 fn ensure_main(app: &AppHandle) -> Result<()> {
+    crate::diagnostics::record("window_open", serde_json::json!({}));
     {
         let state = app.state::<BackgroundState>();
         let mut windows = state.windows.lock().map_err(AppError::storage)?;
@@ -103,6 +104,7 @@ fn close_on_main_thread(app: &AppHandle) -> Result<()> {
     let state = app.state::<BackgroundState>();
     let settings = app.state::<AppState>().api.store.settings()?;
     let stay = settings.notifications_enabled && settings.background_notifications && !state.quitting.load(Ordering::SeqCst);
+    crate::diagnostics::record("window_close", serde_json::json!({"background":stay}));
     if stay && app.tray_by_id("background").is_none() {
         return Err(AppError::new("background", "后台入口不可用，请在通知设置中关闭后台运行后重试"));
     }

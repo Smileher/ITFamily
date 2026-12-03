@@ -1,4 +1,6 @@
-import { invoke, isTauri, convertFileSrc } from "@tauri-apps/api/core";
+import { invoke as nativeInvoke, isTauri, convertFileSrc } from "@tauri-apps/api/core";
+import type { InvokeArgs, InvokeOptions } from "@tauri-apps/api/core";
+import { diagnosticOperation, reportDiagnostic } from "./diagnostics";
 import type {
   Article,
   Bootstrap,
@@ -15,6 +17,10 @@ import type { CircleAttachment } from "./circle-compose";
 import type { CommentElement } from "./types";
 
 export const native = isTauri();
+async function invoke<T>(command: string, args?: InvokeArgs, options?: InvokeOptions): Promise<T> {
+  try { return await nativeInvoke<T>(command, args, options); }
+  catch (error) { reportDiagnostic("invoke-failed", diagnosticOperation(command)); throw error; }
+}
 type Raw = Record<string, unknown>;
 const browserKey = "ithome-desktop-preview";
 function localPreview(): Record<string, unknown> {
@@ -54,6 +60,18 @@ function cached<T>(data: T): Cached<T> {
   return { data, savedAt: Date.now() / 1000, stale: false };
 }
 export const backend = {
+  async exportDiagnostics(): Promise<boolean> {
+    if (!native) throw new Error("请在桌面客户端导出诊断日志");
+    return invoke("export_diagnostics");
+  },
+  async openDiagnostics(): Promise<void> {
+    if (!native) throw new Error("请在桌面客户端打开诊断日志目录");
+    return invoke("open_diagnostics");
+  },
+  async clearDiagnostics(): Promise<void> {
+    if (!native) throw new Error("请在桌面客户端清空诊断日志");
+    return invoke("clear_diagnostics");
+  },
   async embeddedOfficial(action: "open" | "resize" | "close" | "reload", kind: string, bounds?: { x: number; y: number; width: number; height: number }): Promise<void> {
     if (!native) throw new Error("请在桌面客户端查看内置官方页面");
     return invoke("embedded_official", { action, kind, bounds: bounds ?? null });

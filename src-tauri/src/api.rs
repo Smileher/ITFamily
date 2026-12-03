@@ -531,6 +531,7 @@ fn check(response: Response) -> Result<Response> {
     if (200..300).contains(&status) {
         Ok(response)
     } else {
+        crate::diagnostics::record("http_error", json!({"status":status}));
         Err(match status {
             301 | 302 | 303 | 307 | 308 => {
                 AppError::new("login", "官方服务要求登录或跳转，请打开官方页面继续")

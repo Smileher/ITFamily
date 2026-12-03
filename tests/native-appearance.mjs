@@ -6,6 +6,7 @@ import path from "node:path";
 import { chromium } from "playwright";
 
 const executable = path.resolve(process.env.ITHOME_NATIVE_EXE || "src-tauri/target/x86_64-pc-windows-msvc/release/ITFamily.exe");
+const version = JSON.parse(await fs.readFile("package.json", "utf8")).version;
 const expectedChannel = process.env.ITHOME_EXPECT_CHANNEL || "store";
 assert.ok(["store", "standalone"].includes(expectedChannel));
 const systemPreference = execFileSync("reg", ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "/v", "AppsUseLightTheme"], { encoding: "utf8" });
@@ -49,8 +50,8 @@ try {
   await page.waitForFunction(() => !!window.__TAURI_INTERNALS__);
   const boot = await call("bootstrap");
   original = boot.settings;
-  assert.equal(boot.version, "0.1.10", "nativeProductBrand: version unchanged");
-  assert.match(await call("plugin:window|title", { label: "main" }), /^ITFamily · IT之家第三方客户端 · 非官方 · v0\.1\.10$/, "nativeProductBrand: native window title");
+  assert.equal(boot.version, version, "nativeProductBrand: current package version");
+  assert.equal(await call("plugin:window|title", { label: "main" }), `ITFamily · IT之家第三方客户端 · 非官方 · v${version}`, "nativeProductBrand: native window title");
   for (const theme of ["light", "dark", "system"]) {
     await call("save_settings", { settings: { ...original, theme } });
     const saved = await call("bootstrap");

@@ -88,14 +88,14 @@ pub fn show_notice(app: &tauri::AppHandle, title: &str, body: &str, image: Optio
     ACTIVE.with(|items| { let mut items = items.borrow_mut(); items.push_back(toast); while items.len() > 12 { items.pop_front(); } });
     Ok(())
 }
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 pub fn show_notice(app: &tauri::AppHandle, title: &str, body: &str, _: Option<&str>, target: &str) -> Result<()> {
     use tauri_plugin_notification::NotificationExt;
-    // Desktop notification attachments vary by platform; macOS keeps the text and navigation.
+    // Desktop notification attachments vary by platform; keep these notifications text-only.
     app.notification().builder().title(title).body(body).extra("target", target).show()
-        .map_err(|error| AppError::new("notification", format!("macOS 通知发送失败：{error}")))
+        .map_err(|error| AppError::new("notification", format!("系统通知发送失败：{error}")))
 }
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 pub fn show_notice(_: &tauri::AppHandle, _: &str, _: &str, _: Option<&str>, _: &str) -> Result<()> {
     Err(AppError::new("notification", "此构建暂不支持系统通知"))
 }

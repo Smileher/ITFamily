@@ -5,6 +5,7 @@ mod community;
 mod circle_media;
 mod background;
 mod appearance;
+mod diagnostics;
 mod desktop;
 mod embedded;
 mod error;
@@ -110,14 +111,7 @@ fn bootstrap(window: tauri::Webview, state: State<'_, AppState>) -> Result<Boots
     Ok(Bootstrap {
         settings,
         profile: state.api.auth.profile()?,
-        channel: if option_env!("ITHOME_STORE_BUILD") == Some("1") {
-            "store"
-        } else if cfg!(target_os = "macos") {
-            "macos"
-        } else {
-            "standalone"
-        }
-        .into(),
+        channel: diagnostics::channel().into(),
         version: env!("CARGO_PKG_VERSION").into(),
         warnings,
     })
@@ -598,6 +592,41 @@ fn check_for_updates(window: tauri::Webview, app: AppHandle) -> Result<()> {
 }
 
 #[tauri::command]
+fn report_diagnostic(window: tauri::Webview, event: diagnostics::FrontendEvent, operation: diagnostics::Operation) -> Result<()> {
+    local(&window)?;
+    diagnostics::frontend(event, operation);
+    Ok(())
+}
+
+#[tauri::command]
+fn open_diagnostics(window: tauri::Webview, app: AppHandle) -> Result<()> {
+    local(&window)?;
+    let directory = diagnostics::directory().map_err(AppError::storage)?;
+    app.opener().open_path(directory.to_string_lossy(), None::<&str>).map_err(AppError::storage)
+}
+
+#[tauri::command]
+async fn clear_diagnostics(window: tauri::Webview) -> Result<()> {
+    local(&window)?;
+    tokio::task::spawn_blocking(diagnostics::clear).await.map_err(AppError::storage)?.map_err(AppError::storage)
+}
+
+#[tauri::command]
+async fn export_diagnostics(window: tauri::Webview, app: AppHandle) -> Result<bool> {
+    local(&window)?;
+    // Keep both the native save dialog and disk I/O off the UI thread.
+    tokio::task::spawn_blocking(move || {
+        let Some(destination) = app.dialog().file().set_title("导出诊断日志包")
+            .add_filter("诊断日志包", &["zip"])
+            .set_file_name(format!("ITFamily_diagnostics_{}.zip", chrono::Local::now().format("%Y%m%d_%H%M%S")))
+            .blocking_save_file() else { return Ok(false); };
+        let path = destination.into_path().map_err(AppError::storage)?;
+        diagnostics::export(&path).map_err(AppError::storage)?;
+        Ok(true)
+    }).await.map_err(AppError::storage)?
+}
+
+#[tauri::command]
 fn open_external(window: tauri::Webview, app: AppHandle, url: String) -> Result<()> {
     local(&window)?;
     let parsed = Url::parse(&url).map_err(AppError::storage)?;
@@ -847,10 +876,11 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init());
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     let builder = builder.plugin(tauri_plugin_notification::init());
     builder
         .setup(|app| {
+            let diagnostic_error = diagnostics::init(app.path().app_local_data_dir()?.join("diagnostics")).err();
             if let Some(main) = app.get_window("main") {
                 main.set_title(&format!("ITFamily · IT之家第三方客户端 · 非官方 · v{}", app.package_info().version))?;
             }
@@ -861,15 +891,22 @@ pub fn run() {
                 store::Store::open(app.path().app_local_data_dir()?).map_err(|e| e.message)?,
             );
             let mut warnings = Vec::new();
+            if diagnostic_error.is_some() { warnings.push("诊断日志暂不可用，请检查应用数据目录的写入权限".into()); }
             let auth = Arc::new(Auth::load(&store.root).unwrap_or_else(|error| {
                 warnings.push(error.message);
                 Auth::empty()
             }));
             let api = Arc::new(Api::new(store, auth).map_err(|e| e.message)?);
+            #[cfg(target_os = "linux")]
+            if background::setup(app.handle()).is_err() {
+                diagnostics::record("tray_unavailable", serde_json::json!({}));
+                warnings.push("当前桌面环境未提供托盘入口，请保持窗口打开或关闭后台运行".into());
+            }
             app.manage(AppState { api, warnings, notices: tokio::sync::Mutex::new(notices::NoticeState::default()), notice_status: std::sync::Mutex::new(notices::empty_status()), notice_wake: tokio::sync::Notify::new() });
             appearance::apply(app.handle(), &app.state::<AppState>().api.store.settings().unwrap_or_default().theme);
+            #[cfg(not(target_os = "linux"))]
             background::setup(app.handle())?;
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
             {
                 use tauri_plugin_notification::NotificationExt;
                 let handle = app.handle().clone();
@@ -935,6 +972,10 @@ pub fn run() {
             save_image,
             open_external,
             check_for_updates,
+            report_diagnostic,
+            open_diagnostics,
+            export_diagnostics,
+            clear_diagnostics,
             open_article_video,
             open_official,
             sync_login,
