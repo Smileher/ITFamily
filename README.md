@@ -37,8 +37,8 @@ See [project guide](docs/PROJECT_GUIDE.md), [feature status](docs/FEATURES.md), 
 ## Distribution
 
 - Microsoft Store: updates managed by the Store, with an in-app Store update shortcut.
-- Windows x64 / ARM64: Microsoft Store only.
+- Windows x64 / ARM64 portable ZIP: GitHub Releases with SHA-256 checksums; Check for updates opens the product website.
 - Apple Silicon macOS DMG: GitHub Releases with SHA-256 checksums; Check for updates opens the product website.
-- Windows requires WebView2. Application data stays in the user's application data directory.
+- Windows portable builds require WebView2. Application data stays in the user's application data directory.
 
 Application source is MIT licensed. That license does not grant rights to IT Home content, trademarks, or other third-party material.

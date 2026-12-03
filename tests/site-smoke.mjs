@@ -51,11 +51,16 @@ try {
     await page.goto(url + route);
     assert.ok(await page.locator("h1").innerText());
     if (route !== "/privacy.html") {
-      assert.equal(await page.locator(".download-option").count(), 2, "platformDownloads: Apple Silicon Mac and Store");
+      assert.equal(await page.locator(".download-option").count(), 4, "platformDownloads: Windows x64/ARM64 portable, Apple Silicon Mac and Store");
       assert.equal(await page.locator('.store-download').getAttribute('href'), "https://apps.microsoft.com/detail/9PL7J9WNJTJC", "platformDownloads: own Store product identity");
       assert.equal(await page.locator('a[href$="_setup.exe"]').count(), 0, "platformDownloads: no installer download");
       assert.match(await page.title(), /ITFamily/);
-      assert.equal(await page.locator('a[href$=".zip"]').count(), 0, "platformDownloads: no Windows portable downloads");
+      for (const architecture of ["x64", "ARM64"]) {
+        const portable = page.locator(".download-option").filter({ hasText: `Windows ${architecture}` });
+        const portableHref = await portable.getAttribute("href");
+        if (portableHref) assert.ok(portableHref.endsWith(`_${architecture.toLowerCase()}_portable.zip`) && /\/ITFamily_\d+\.\d+\.\d+_/.test(portableHref), "portableDownloadBrand: matching architecture and ITFamily package");
+        else assert.match(await portable.innerText(), /暂未发布|Not released yet/, "portableDownloadUnavailable: honest availability");
+      }
       const mac = page.locator(".download-option").filter({ hasText: "Apple Silicon" });
       const href = await mac.getAttribute("href");
       if (href) assert.match(href, /\/ITFamily_\d+\.\d+\.\d+_mac_arm64\.dmg$/, "macDownloadBrand: only renamed packages");
