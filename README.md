@@ -1,8 +1,8 @@
-# IT Home Desktop · Unofficial
+# ITFamily · IT之家第三方客户端
 
-[中文网站](https://smileher.github.io/ITHomeDesktop/) · [English website](https://smileher.github.io/ITHomeDesktop/en/) · [Downloads](https://github.com/Smileher/ITHomeDesktop/releases)
+[中文网站](https://smileher.github.io/ITFamily/) · [English website](https://smileher.github.io/ITFamily/en/) · [Downloads](https://github.com/Smileher/ITFamily/releases)
 
-A third-party Windows and Apple Silicon macOS desktop client for IT Home, with a focused reading layout, official news and comments, cloud favorites, and persistent drafts.
+ITFamily is a third-party Windows and Apple Silicon macOS desktop client for IT Home, with a focused reading layout, official news and comments, cloud favorites, and persistent drafts.
 
 **This is an independent, unofficial project. It is not affiliated with IT Home or Ruanmei.** Content, comments, and third-party brands belong to their respective owners.
 
@@ -15,6 +15,7 @@ A third-party Windows and Apple Silicon macOS desktop client for IT Home, with a
 - Read conversations, official unread totals, news replies and circle replies inside the client. Rust checks for updates about every two minutes, including after closing the WebView; the tray restores the window or fully exits. Windows supports news images and macOS supports text notifications.
 - The account hub includes local drafts/history and verified official-page shortcuts for the mall, assets, coin tasks, contributions and profile editing. Notification settings expose news, replies and conversation switches.
 - Source labels follow official responses; there is no custom tail or device impersonation.
+- Light, dark and system themes use a circular transition, with native titlebars following the selected appearance.
 - Microsoft Store builds use this application’s own identity; Check for updates opens its Store page.
 
 ## Development
@@ -36,7 +37,8 @@ See [project guide](docs/PROJECT_GUIDE.md), [feature status](docs/FEATURES.md), 
 ## Distribution
 
 - Microsoft Store: updates managed by the Store, with an in-app Store update shortcut.
-- Windows x64 / ARM64 portable ZIP and Apple Silicon macOS DMG: GitHub Releases with SHA-256 checksums; Check for updates opens the product website.
-- The portable ZIP does not contain WebView2 and stores data in the user's application data directory.
+- Windows x64 / ARM64: Microsoft Store only.
+- Apple Silicon macOS DMG: GitHub Releases with SHA-256 checksums; Check for updates opens the product website.
+- Windows requires WebView2. Application data stays in the user's application data directory.
 
 Application source is MIT licensed. That license does not grant rights to IT Home content, trademarks, or other third-party material.

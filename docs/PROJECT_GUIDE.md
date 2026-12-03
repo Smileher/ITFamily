@@ -24,24 +24,23 @@ pnpm test:native
 
 ## 数据与登录
 
-通过 Tauri 的应用本地数据目录保存数据，Windows 通常为 `%LOCALAPPDATA%\com.smileher.ithomedesktop\`。包括 settings.json、data.sqlite3、cache/images 和勾选保持登录时生成的 session.bin。便携版同样使用该目录；免安装不等于数据跟随 EXE。
+通过 Tauri 的应用本地数据目录保存数据，Windows 通常为 `%LOCALAPPDATA%\com.smileher.ithomedesktop\`。包括 settings.json、data.sqlite3、cache/images 和勾选保持登录时生成的 session.bin。产品改名为 ITFamily 后仍保留原有应用标识、通知身份和凭据键。
 
 登录按钮打开官方登录窗口。用户完成验证后点击同步登录；客户端通过评论接口核验 userId/userNick，再把必要会话材料保存在内存或 AES-GCM 密文文件（密钥由 Windows 凭据管理器或 macOS 钥匙串保存）。官方窗口不获得 Tauri 系统权限。真实登录验证码和账号授权由用户完成。
 
 配置保存失败会显示错误；损坏或未来版本配置不会自动覆盖，设置中显式恢复默认会保留原文件备份。收藏为本机收藏，不宣称与官方云端同步。历史最多保留 2000 条。
 
-## Windows 便携版与 macOS
+## Apple Silicon macOS
 
-```powershell
-./scripts/build-release.ps1 -Architecture x64
-./scripts/build-release.ps1 -Architecture arm64
+```sh
+pnpm tauri build --target aarch64-apple-darwin --bundles dmg --ci -- --locked
 ```
 
-输出在 `src-tauri/target/release-assets/<架构>/`。便携 ZIP 依赖已有 WebView2 运行时。macOS 在 Mac runner 上使用 `pnpm tauri build --target aarch64-apple-darwin --bundles dmg --ci -- --locked` 构建 Apple Silicon DMG。正式发布提供 SHA256SUMS.txt。当前程序未配置商业代码签名；校验和用于核对下载完整性，不能代替代码签名。
+在 Mac runner 上构建 Apple Silicon DMG，发布文件名为 `ITFamily_<版本>_mac_arm64.dmg`，附 SHA256SUMS.txt。当前程序未配置商业代码签名；校验和用于核对下载完整性，不能代替代码签名。Windows 后续统一通过 Microsoft Store 分发。
 
 ## Microsoft Store
 
-先在 Partner Center 为此应用取得新的 Identity Name 和 Publisher。不要复用 RemindOn 的应用身份或产品链接。
+继续使用 Partner Center 中此应用已有的 Identity Name、Publisher 和 Application Id，改名仅调整显示名称与可执行文件名。不要复用 RemindOn 的应用身份或产品链接。
 
 ```powershell
 $env:ITHOME_MSIX_IDENTITY = '<此应用的 Identity Name>'
@@ -53,13 +52,13 @@ $env:ITHOME_MSIX_PUBLISHER = '<Partner Center 的 Publisher CN>'
 
 `./scripts/build-store.ps1 -DevelopmentPackage` 仅验证开发身份下的未签名包，不可上传商店，也不代表已通过安装或商店认证。脚本不修改系统证书信任。
 
-Store 构建通过 ITHOME_STORE_BUILD 标记更新渠道；检查更新打开本应用商店产品 9PL7J9WNJTJC，便携版则打开 GitHub Pages 下载区。
+Store 构建通过 ITHOME_STORE_BUILD 标记更新渠道；检查更新打开本应用商店产品 9PL7J9WNJTJC；Mac 检查更新打开官网的下载区。关于页仅保留官网和检查更新。
 
 ## GitHub 与网站
 
-仓库：`https://github.com/Smileher/ITHomeDesktop`；Pages：`https://smileher.github.io/ITHomeDesktop/`。
+仓库：`https://github.com/Smileher/ITFamily`；Pages：`https://smileher.github.io/ITFamily/`。
 
-Check 工作流执行构建和测试；Release 在匹配 `v<应用版本>` 标签时构建 Windows x64/ARM64 便携 ZIP、Apple Silicon macOS DMG 及校验文件，作为预览版本发布。源码、Cargo、Tauri 与标签版本必须一致，发布说明必须存在。已公开版本不覆盖。
+Check 工作流执行构建和测试；Release 在匹配 `v<应用版本>` 标签时构建 Apple Silicon macOS DMG 及校验文件，作为预览版本发布。源码、Cargo、Tauri 与标签版本必须一致，发布说明必须存在。已公开版本不覆盖。手动触发 Release 只构建产物，不创建或发布 Release。
 
 Pages 使用 Actions 构建并发布中英文官网和隐私页。网站从 Releases 读取公开版本与下载包；无可用版本时提供版本页链接。不会将构建令牌写入页面。
 

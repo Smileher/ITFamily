@@ -51,10 +51,16 @@ try {
     await page.goto(url + route);
     assert.ok(await page.locator("h1").innerText());
     if (route !== "/privacy.html") {
-      assert.equal(await page.locator(".download-option").count(), 4, "platformDownloads: two Windows ZIPs, one Apple Silicon Mac and Store");
+      assert.equal(await page.locator(".download-option").count(), 2, "platformDownloads: Apple Silicon Mac and Store");
       assert.equal(await page.locator('.store-download').getAttribute('href'), "https://apps.microsoft.com/detail/9PL7J9WNJTJC", "platformDownloads: own Store product identity");
       assert.equal(await page.locator('a[href$="_setup.exe"]').count(), 0, "platformDownloads: no installer download");
-      assert.match(await page.locator(".download-options").innerText(), /Apple Silicon/);
+      assert.match(await page.title(), /ITFamily/);
+      assert.equal(await page.locator('a[href$=".zip"]').count(), 0, "platformDownloads: no Windows portable downloads");
+      const mac = page.locator(".download-option").filter({ hasText: "Apple Silicon" });
+      const href = await mac.getAttribute("href");
+      if (href) assert.match(href, /\/ITFamily_\d+\.\d+\.\d+_mac_arm64\.dmg$/, "macDownloadBrand: only renamed packages");
+      else assert.match(await mac.innerText(), /暂未发布|Not released yet/, "macDownloadUnavailable: honest availability");
+      assert.match(await page.locator(".brand").getAttribute("href"), /^(\.\/|\.\.\/en\/)$/);
     }
     for (const width of [1280, 768, 375, 320]) {
       await page.setViewportSize({ width, height: 900 });
