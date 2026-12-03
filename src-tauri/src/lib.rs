@@ -11,7 +11,9 @@ mod embedded;
 mod error;
 mod models;
 mod notices;
+mod news;
 mod store;
+mod updater;
 
 use api::{canonical_url, Api};
 use auth::{Auth, Session};
@@ -37,6 +39,7 @@ struct AppState {
     notices: tokio::sync::Mutex<notices::NoticeState>,
     notice_status: std::sync::Mutex<Value>,
     notice_wake: tokio::sync::Notify,
+    update_lock: tokio::sync::Mutex<()>,
 }
 
 async fn deliver_notice(app: AppHandle, title: String, body: String, image: Option<String>, target: String) -> Result<()> {
@@ -580,15 +583,23 @@ async fn save_image(
     Ok(true)
 }
 #[tauri::command]
-fn check_for_updates(window: tauri::Webview, app: AppHandle) -> Result<()> {
+async fn get_news_slides(window: tauri::Webview, state: State<'_, AppState>, refresh: bool) -> Result<Cached<Value>> {
     local(&window)?;
-    // Keep the Store URI fixed to this application's own product identity.
-    let url = if option_env!("ITHOME_STORE_BUILD") == Some("1") {
-        "ms-windows-store://pdp/?productid=9PL7J9WNJTJC"
-    } else {
-        "https://smileher.github.io/ITFamily/#download"
-    };
-    app.opener().open_url(url, None::<&str>).map_err(AppError::storage)
+    state.api.news_slides(refresh).await
+}
+
+#[tauri::command]
+async fn check_for_updates(window: tauri::Webview, app: AppHandle, state: State<'_, AppState>) -> Result<updater::UpdateCheck> {
+    local(&window)?;
+    let _guard = state.update_lock.try_lock().map_err(|_| AppError::new("update", "正在检查或安装更新，请稍候"))?;
+    updater::check(&app, &state.api).await
+}
+
+#[tauri::command]
+async fn install_update(window: tauri::Webview, app: AppHandle, state: State<'_, AppState>, version: String) -> Result<()> {
+    local(&window)?;
+    let _guard = state.update_lock.try_lock().map_err(|_| AppError::new("update", "正在检查或安装更新，请稍候"))?;
+    updater::install(&app, &state.api, &version).await
 }
 
 #[tauri::command]
@@ -878,6 +889,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init());
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     let builder = builder.plugin(tauri_plugin_notification::init());
+    #[cfg(windows)]
+    let builder = if option_env!("ITHOME_STORE_BUILD") != Some("1") { builder.plugin(tauri_plugin_updater::Builder::new().build()) } else { builder };
     builder
         .setup(|app| {
             let diagnostic_error = diagnostics::init(app.path().app_local_data_dir()?.join("diagnostics")).err();
@@ -902,7 +915,7 @@ pub fn run() {
                 diagnostics::record("tray_unavailable", serde_json::json!({}));
                 warnings.push("当前桌面环境未提供托盘入口，请保持窗口打开或关闭后台运行".into());
             }
-            app.manage(AppState { api, warnings, notices: tokio::sync::Mutex::new(notices::NoticeState::default()), notice_status: std::sync::Mutex::new(notices::empty_status()), notice_wake: tokio::sync::Notify::new() });
+            app.manage(AppState { api, warnings, notices: tokio::sync::Mutex::new(notices::NoticeState::default()), notice_status: std::sync::Mutex::new(notices::empty_status()), notice_wake: tokio::sync::Notify::new(), update_lock: tokio::sync::Mutex::new(()) });
             appearance::apply(app.handle(), &app.state::<AppState>().api.store.settings().unwrap_or_default().theme);
             #[cfg(not(target_os = "linux"))]
             background::setup(app.handle())?;
@@ -950,6 +963,7 @@ pub fn run() {
             get_circle,
             bootstrap,
             get_news,
+            get_news_slides,
             get_deals,
             get_article,
             get_comments,
@@ -972,6 +986,7 @@ pub fn run() {
             save_image,
             open_external,
             check_for_updates,
+            install_update,
             report_diagnostic,
             open_diagnostics,
             export_diagnostics,

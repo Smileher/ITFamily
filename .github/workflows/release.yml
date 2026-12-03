@@ -33,11 +33,13 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Validate release versions
         run: node scripts/check-version.mjs
-      - name: Build Windows portable archive
+      - name: Build signed Windows installer and portable archive
         id: portable
         shell: pwsh
         env:
           ASSET_ARCH: ${{ matrix.architecture }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           ./scripts/build-release.ps1 -Architecture $env:ASSET_ARCH
           $version = (Get-Content -LiteralPath package.json -Raw -Encoding UTF8 | ConvertFrom-Json).version
@@ -47,6 +49,8 @@ jobs:
           name: windows-${{ matrix.architecture }}
           path: |
             src-tauri/target/release-assets/${{ matrix.architecture }}/ITFamily_${{ steps.portable.outputs.version }}_${{ matrix.architecture }}_portable.zip
+            src-tauri/target/release-assets/${{ matrix.architecture }}/ITFamily_${{ steps.portable.outputs.version }}_${{ matrix.architecture }}_setup.exe
+            src-tauri/target/release-assets/${{ matrix.architecture }}/ITFamily_${{ steps.portable.outputs.version }}_${{ matrix.architecture }}_setup.exe.sig
             src-tauri/target/release-assets/${{ matrix.architecture }}/SHA256SUMS.txt
   mac:
     runs-on: macos-latest
@@ -134,10 +138,14 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - name: Publish preview release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION=$(node -p 'JSON.parse(require("fs").readFileSync("package.json","utf8")).version')
           cat artifacts/windows-*/SHA256SUMS.txt artifacts/mac-arm64/SHA256SUMS.txt artifacts/linux-x64/SHA256SUMS.txt > artifacts/SHA256SUMS.txt
-          gh release create "v$VERSION" --verify-tag --prerelease --title "ITFamily $VERSION Preview" --notes-file "docs/releases/$VERSION.md" artifacts/windows-*/*.zip artifacts/mac-arm64/*.dmg artifacts/linux-x64/*.deb artifacts/linux-x64/*.AppImage artifacts/SHA256SUMS.txt
+          node scripts/create-updater-manifest.mjs artifacts "$VERSION" artifacts/latest.json
+          gh release create "v$VERSION" --verify-tag --prerelease --title "ITFamily $VERSION Preview" --notes-file "docs/releases/$VERSION.md" artifacts/windows-*/*.zip artifacts/windows-*/*.exe artifacts/windows-*/*.sig artifacts/mac-arm64/*.dmg artifacts/linux-x64/*.deb artifacts/linux-x64/*.AppImage artifacts/SHA256SUMS.txt artifacts/latest.json

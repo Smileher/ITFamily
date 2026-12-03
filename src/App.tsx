@@ -44,6 +44,7 @@ import {
   PanelLeftExpandRegular,
   CommentRegular,
   ShareRegular,
+  NavigationRegular,
 } from "@fluentui/react-icons";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
@@ -57,7 +58,9 @@ import {
   mergeNews,
 } from "./domain";
 import { channels, defaultSettings } from "./types";
-import type { Article, Cached, NewsItem, Profile, Settings } from "./types";
+import type { Article, Cached, NewsItem, NewsSlide, Profile, Settings } from "./types";
+import ChannelEditor from "./components/ChannelEditor";
+import NewsCarousel from "./components/NewsCarousel";
 import CachedImage from "./components/CachedImage";
 import ImageViewer from "./components/ImageViewer";
 import { loadDisplayImage, releaseDisplayImage } from "./components/CachedImage";
@@ -99,6 +102,10 @@ export default function App() {
   );
   const [profile, setProfile] = useState<Profile>({ id: 0, nick: "" });
   const [channel, setChannel] = useState("news");
+  const [channelEditor, setChannelEditor] = useState(false);
+  const [slides, setSlides] = useState<NewsSlide[]>([]);
+  const [slidesError, setSlidesError] = useState("");
+  const channelIds = settings.newsChannels || defaultSettings.newsChannels;
   const [buildChannel, setBuildChannel] = useState("standalone");
   const [version, setVersion] = useState("0.1.9");
   const [view, setView] = useState<View>("news");
@@ -540,9 +547,17 @@ export default function App() {
       });
     } catch (e) { setError(errorText(e)); }
   }
-  const canLoadMore = view === "news" && more && !query && items.length > 0 && items.length < 500;
+  const canLoadMore = view === "news" && channel !== "rankm" && more && !query && items.length > 0 && items.length < 500;
+
+  useEffect(() => {
+    if (!ready || view !== "news" || channel !== "news") return;
+    let live = true;
+    void backend.newsSlides().then((value) => { if (live) { setSlides(value.data); setSlidesError(""); } }).catch((error) => { if (live) setSlidesError(errorText(error)); });
+    return () => { live = false; };
+  }, [ready, view, channel]);
 
   async function loadFeed(append = false, refresh = false) {
+    if (!append && refresh && view === "news" && channel === "news") void backend.newsSlides(true).then((value) => { setSlides(value.data); setSlidesError(""); }).catch((error) => setSlidesError(errorText(error)));
     if (append && feedPending.current) return;
     const token = ++feedGeneration.current;
     feedPending.current = true;
@@ -961,12 +976,12 @@ export default function App() {
               </Tooltip>
             </div>
             {view === "news" && (
-              <div
+              <div className="channel-navigation"><div
                 className="channel-tabs"
                 role="tablist"
                 aria-label="资讯频道"
               >
-                {channels.map((c) => (
+                {channelIds.map((id) => channels.find((c) => c.id === id)).filter((c) => c !== undefined).map((c) => (
                   <button
                     key={c.id}
                     role="tab"
@@ -976,7 +991,7 @@ export default function App() {
                     {c.name}
                   </button>
                 ))}
-              </div>
+              </div><Button appearance="subtle" icon={<NavigationRegular />} aria-label="编辑栏目" onClick={() => setChannelEditor(true)} /></div>
             )}
             <div className="feed-caption">
               <CheckmarkRegular />
@@ -991,6 +1006,10 @@ export default function App() {
               const { scrollHeight, clientHeight, scrollTop } = currentTarget;
               if (scrollHeight - clientHeight - scrollTop <= 2) void loadFeed(true);
             }}>
+              {view === "news" && channel === "news" && !query && <>
+                <NewsCarousel slides={slides} onOpen={(id) => void openArticle(id)} onError={setError} />
+                {slidesError && <p className="muted carousel-error" role="status">滚动新闻加载失败，刷新可重试。</p>}
+              </>}
               {loading && !items.length ? (
                 <div className="loading-center">
                   <Spinner size="small" label="正在获取资讯" />
@@ -1218,7 +1237,8 @@ export default function App() {
           <DialogActions><Button disabled={savingBackgroundNotice} onClick={() => void acknowledgeBackground(false)}>关闭窗口时退出</Button><Button appearance="primary" disabled={savingBackgroundNotice} onClick={() => void acknowledgeBackground(true)}>知道了，保持开启</Button></DialogActions>
         </DialogBody></DialogSurface>
       </Dialog>
-      <Dialog
+        {channelEditor && <ChannelEditor selected={channelIds} onClose={() => setChannelEditor(false)} onSave={(ids) => { patchSettings({ newsChannels: ids }); if (!ids.includes(channel)) setChannel("news"); setChannelEditor(false); }} onSelect={setChannel} />}
+        <Dialog
         open={login}
         onOpenChange={(_, data) => {
           if (!syncing) setLogin(data.open);

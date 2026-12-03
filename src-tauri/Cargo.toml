@@ -38,10 +38,11 @@ tauri-plugin-notification = "2.8.1"
 keyring = { version = "3.6.3", default-features = false, features = ["sync-secret-service", "crypto-rust"] }
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "=0.62.2", features = ["Data_Xml_Dom", "Foundation", "UI_Notifications", "Win32_System_Registry", "Win32_UI_Shell", "ApplicationModel_DataTransfer"] }
+windows = { version = "=0.62.2", features = ["Data_Xml_Dom", "Foundation", "UI_Notifications", "Win32_System_Registry", "Win32_UI_Shell", "ApplicationModel_DataTransfer", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging"] }
 webview2-com = "=0.39.1"
 windows-core = "=0.62.2"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_Storage_FileSystem"] }
+tauri-plugin-updater = "2"
 
 [profile.release]
 opt-level = "z"

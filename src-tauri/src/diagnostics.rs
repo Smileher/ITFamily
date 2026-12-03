@@ -73,6 +73,7 @@ pub fn channel() -> &'static str {
     if option_env!("ITHOME_STORE_BUILD") == Some("1") { "store" }
     else if cfg!(target_os = "macos") { "macos" }
     else if cfg!(target_os = "linux") { "linux" }
+    else if crate::updater::mode() == "installed" { "installed" }
     else { "standalone" }
 }
 

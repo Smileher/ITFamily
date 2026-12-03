@@ -188,6 +188,7 @@ try {
           }
           if (command === "get_news" || command === "get_deals")
             return { data: [item], savedAt: Date.now() / 1000, stale: false };
+          if (command === "get_news_slides") return { data: [], savedAt: 1, stale: false };
           if (command === "get_article")
             return {
               data: {
@@ -243,7 +244,8 @@ try {
             if (state.failCircleImage) throw { message: "模拟图片上传失败，草稿已保留" };
             return { url: "https://qimg.ithome.com/newfiles/circle-render.png", width: 32, height: 32 };
           }
-          if (command === "open_external" || command === "check_for_updates") { state.calls.push({ command, ...args }); return; }
+          if (command === "open_external") { state.calls.push({ command, ...args }); return; }
+          if (command === "check_for_updates") { state.calls.push({ command, ...args }); return { mode: sessionStorage.getItem("fixture-channel") === "store" ? "store" : "portable", available: false, version: "test", url: "", canInstall: false }; }
           if (command === "message_data") {
             if (args.kind === "unread") return { totalCount: 3 };
             if (args.kind === "conversations") return [{ id: 1, anotherUserId: -1, summary: "系统消息测试摘要", lastTime: "2026-11-24T12:00:00", notReadMessageCount: 1, anotherUserBaseInfoModel: { id: -1, userNick: "通知测试" } }];
@@ -512,15 +514,18 @@ try {
   await fixture.setViewportSize({ width: 1280, height: 860 });
   await fixture.getByRole("button", { name: "圈子", exact: true }).click();
   await fixture.locator(".circle-topics").waitFor();
-  const topicsBeforeOpen = await fixture.locator(".circle-topics").boundingBox();
+  assert.equal(await fixture.locator(".circle-topics button").count(), 10,
+    "circleTopicsLargeIcons: all topics remain available in the horizontal strip");
   await fixture.locator(".circle-open").first().click();
   await fixture.getByRole("button", { name: "写评论", exact: true }).waitFor();
   const topicsAfterOpen = await fixture.locator(".circle-topics").boundingBox();
-  assert.ok(Math.abs(topicsAfterOpen.width - topicsBeforeOpen.width) <= 1,
-    "circleTopicsFullRow: opening a post must retain the full topic row");
+  const circleFeed = await fixture.locator(".circle-feed").boundingBox();
+  assert.ok(topicsAfterOpen.width > circleFeed.width && topicsAfterOpen.height > 100,
+    "circleTopicsLargeIcons: restores the full-width topic card");
+  assert.equal((await fixture.locator(".circle-topics .image-wrap").first().boundingBox()).width, 48, "circleTopicsLargeIcons: restores 48px topic icons");
   const circleDetail = await fixture.locator(".circle-detail").boundingBox();
-  assert.ok(topicsAfterOpen.y + topicsAfterOpen.height <= circleDetail.y,
-    "circleTopicsFullRow: topics sit above both list and detail");
+  assert.ok(circleDetail.y >= topicsAfterOpen.y + topicsAfterOpen.height,
+    "circleTopicsLargeIcons: restored topic card sits above both panes");
   const commentActions = fixture.locator(".circle-comment > .circle-counts").first();
   await commentActions.waitFor();
   const likeBox = await commentActions.locator("button").nth(0).boundingBox();
@@ -530,7 +535,7 @@ try {
   await fixture.screenshot({ path: "test-results/circle-layout-fixture.png" });
   await fixture.setViewportSize({ width: 375, height: 860 });
   assert.equal(await fixture.locator(".circle-topics").isVisible(), false,
-    "circleTopicsFullRow: narrow detail retains its reading space");
+    "circleTopicsLargeIcons: narrow detail retains its reading space");
   await fixture.setViewportSize({ width: 1280, height: 860 });
   const articleImage = fixture.locator(".circle-reading .circle-article-image");
   assert.equal(await articleImage.count(), 1, "Inline images must not repeat in the picture grid");
@@ -668,8 +673,8 @@ try {
     await fixture.locator(".settings-sections").getByRole("button", { name, exact: false }).click();
     await fixture.screenshot({ path: 'test-results/settings-' + name + '.png' });
   }
-  assert.deepEqual(await fixture.locator(".about-links button").allTextContents(), ["官网", "检查更新"], "aboutWebsiteAndUpdate: expose one website and the update action");
-  await fixture.getByRole("button", { name: "官网", exact: true }).click();
+  assert.deepEqual(await fixture.locator(".about-links button").allTextContents(), ["IT之家官网", "产品网站", "检查更新"], "aboutWebsiteAndUpdate: official site, product website and update action");
+  await fixture.getByRole("button", { name: "产品网站", exact: true }).click();
   assert.ok(await fixture.evaluate(() => window.__fixture.calls.some(call => call.command === "open_external" && call.url === "https://smileher.github.io/ITFamily/")), "aboutWebsiteAndUpdate: opens GitHub Pages");
   await fixture.getByRole("button", { name: "检查更新", exact: true }).click();
   assert.ok(await fixture.evaluate(() => window.__fixture.calls.some(call => call.command === "check_for_updates")), "aboutWebsiteAndUpdate: uses the channel-aware native action");
@@ -745,7 +750,7 @@ try {
     circleImageUploadFailureBlocksPublishAndRetainsDraft: "pass",
     circleRichPublishPayloadAndDraftCleanup: "pass",
     circleCommentActionsCompact: "pass",
-    circleTopicsFullRow: "pass",
+    circleTopicsLargeIcons: "pass",
     sidebarSingleSelection: "pass",
     responsiveRailContainment: "pass",
     mobileReadingSingleToolbar: "pass",

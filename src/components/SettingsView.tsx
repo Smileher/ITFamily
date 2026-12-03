@@ -5,10 +5,8 @@ import { ArrowSyncRegular, ArrowUpRightRegular, CheckmarkCircleRegular, ColorReg
 import { backend, native } from "../bridge";
 import { listen } from "@tauri-apps/api/event";
 import { bytesLabel, errorText } from "../domain";
-import type { Profile, Settings, Stats } from "../types";
+import type { Profile, Settings, Stats, UpdateCheck } from "../types";
 import appLogo from "../assets/app.svg";
-import storeLight from "../assets/store-zh-light.svg";
-import storeDark from "../assets/store-zh-dark.svg";
 
 const categories = [
   ["appearance", "外观", ColorRegular], ["reading", "阅读", TextFontRegular],
@@ -25,6 +23,25 @@ export default function SettingsView({ settings, channel, version, onChange, onR
   initialCategory?: "notifications";
 }) {
   const [category, setCategory] = useState<Category>(initialCategory || "appearance");
+  const [update, setUpdate] = useState<UpdateCheck | null>(null);
+  const [updateBusy, setUpdateBusy] = useState(false);
+  const [updateStatus, setUpdateStatus] = useState("");
+  async function checkUpdates() {
+    setUpdateBusy(true); setUpdate(null); setUpdateStatus("正在检查最新版本…");
+    try {
+      const result = await backend.checkUpdates();
+      setUpdate(result);
+      setUpdateStatus(result.mode === "store" ? "已打开 Microsoft Store，请在商店中获取更新。" : result.available ? `发现新版本 v${result.version}` : `当前 v${version} 已是最新版本。`);
+    } catch (error) { setUpdateStatus(`检查失败：${errorText(error)}`); }
+    finally { setUpdateBusy(false); }
+  }
+  async function installUpdate() {
+    if (!update?.canInstall) return;
+    setUpdateBusy(true); setUpdateStatus(`正在下载并校验 v${update.version}，完成后将静默安装并重新打开客户端…`);
+    try { await backend.installUpdate(update.version); setUpdateStatus("已交给安装器，请等待客户端重新打开。"); }
+    catch (error) { setUpdateStatus(`更新失败：${errorText(error)}，可重新检查后再试。`); setUpdate(null); }
+    finally { setUpdateBusy(false); }
+  }
   const [testKind, setTestKind] = useState("messages");
   const [testDelayed, setTestDelayed] = useState(false);
   const [testBusy, setTestBusy] = useState(false);
@@ -180,13 +197,19 @@ export default function SettingsView({ settings, channel, version, onChange, onR
           <p className="muted" role="status">{!native ? "请在桌面客户端使用诊断功能。" : diagnosticBusy ? "正在处理…" : diagnosticStatus}</p>
         </>}
         {category === "about" && <>
-          <div className="about-card"><img src={appLogo} className="app-logo" alt="客户端图标" /><div><strong>ITFamily</strong><p>v{version} · {channel === "store" ? "Microsoft Store 版" : channel === "macos" ? "macOS Apple Silicon 版" : channel === "linux" ? "Linux x64 预览版" : channel === "preview" ? "浏览器预览" : channel === "standalone" ? "Windows 便携版" : "本地开发构建"}</p></div></div>
+          <div className="about-card"><img src={appLogo} className="app-logo" alt="客户端图标" /><div><strong>ITFamily</strong><p>v{version} · {channel === "store" ? "Microsoft Store 版" : channel === "installed" ? "Windows 安装版" : channel === "macos" ? "macOS Apple Silicon 版" : channel === "linux" ? "Linux x64 预览版" : channel === "preview" ? "浏览器预览" : channel === "standalone" ? "Windows 便携版" : "本地开发构建"}</p></div></div>
           <p className="about-note">ITFamily 是 IT之家的第三方、非官方客户端，与 IT之家及软媒无隶属关系。内容与相关品牌归原权利人所有。</p>
           <div className="about-links">
-            <Button icon={<ArrowUpRightRegular />} onClick={() => void backend.external("https://smileher.github.io/ITFamily/").catch((error) => onError(errorText(error)))}>官网</Button>
-            {channel === "store" ? <button type="button" className="store-update-button" aria-label="检查更新" title="在 Microsoft Store 中打开 ITFamily" onClick={() => void backend.checkUpdates().catch((error) => onError(errorText(error)))}><img className="store-badge-light" src={storeLight} alt="" /><img className="store-badge-dark" src={storeDark} alt="" /></button> : <Button icon={<ArrowSyncRegular />} onClick={() => void backend.checkUpdates().catch((error) => onError(errorText(error)))}>检查更新</Button>}
+            <Button icon={<ArrowUpRightRegular />} onClick={() => void backend.external("https://www.ithome.com/").catch((error) => onError(errorText(error)))}>IT之家官网</Button>
+            <Button icon={<ArrowUpRightRegular />} onClick={() => void backend.external("https://smileher.github.io/ITFamily/").catch((error) => onError(errorText(error)))}>产品网站</Button>
+            <Button icon={<ArrowSyncRegular />} disabled={updateBusy} onClick={() => void checkUpdates()}>{updateBusy ? "正在处理…" : "检查更新"}</Button>
           </div>
-          <div className="muted about-update"><CheckmarkCircleRegular />{channel === "store" ? "更新由 Microsoft Store 管理，点击可前往商店获取更新。" : "检查更新将打开官网，在下载区查看新版。"}</div>
+          <div className="muted about-update"><CheckmarkCircleRegular />{channel === "store" ? "更新由 Microsoft Store 管理。" : channel === "installed" ? "每次点击都会检查新版；确认后通过签名校验并静默安装。" : "每次点击都会检查新版。便携版需手动下载；推荐商店版或 Windows 安装版，可静默更新。"}</div>
+          {updateStatus && <div className="about-update-result" role="status"><strong>{updateStatus}</strong>{update?.available && <>
+            <p>{update.canInstall ? "更新时客户端将关闭，请先保存手头内容。" : update.mode === "installed" ? "此版本尚未提供本机架构的安装更新包，可先查看下载。" : "当前版本需手动下载替换。推荐商店版或 Windows 安装版，可静默更新。"}</p>
+            {update.canInstall && <Button appearance="primary" disabled={updateBusy} onClick={() => void installUpdate()}>下载并静默更新</Button>}
+            <Button disabled={updateBusy} onClick={() => void backend.external(update.url).catch((error) => onError(errorText(error)))}>查看新版</Button>
+          </>}</div>}
         </>}
       </div>
     </div>

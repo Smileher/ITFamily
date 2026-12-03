@@ -10,8 +10,10 @@ import type {
   Profile,
   Settings,
   Stats,
+  UpdateCheck,
 } from "./types";
 import { defaultSettings } from "./types";
+import { newsSlides, rankingNews } from "./news-domain";
 import { articleUrl, enrichCommentSources } from "./domain";
 import type { CircleAttachment } from "./circle-compose";
 import type { CommentElement } from "./types";
@@ -176,6 +178,12 @@ export const backend = {
     refresh = false,
   ): Promise<Cached<NewsItem[]>> {
     if (native) return invoke("get_news", { channel, cursor, refresh });
+    if (channel === "rankm") {
+      const response = await fetch("/__more/rankm/");
+      if (!response.ok) throw new Error(`网络请求失败（HTTP ${response.status}）`);
+      return cached(rankingNews(await response.text()));
+    }
+    if (!["news", "win11", "android", "ios", "digi", "it", "auto", "game"].includes(channel) && !cursor) cursor = String(Date.now());
     const data = await read(
       cursor
         ? `/__more/api/news/newslistpageget?${new URLSearchParams({ Tag: channel, ot: cursor, page: "1", hitCountAuthority: "false" })}`
@@ -191,6 +199,10 @@ export const backend = {
         .filter((v) => typeof v === "object" && v && "newsid" in v && isArticle(v))
         .map(mapNews)].filter((item) => !seen.has(item.id) && !!seen.add(item.id)),
     );
+  },
+  async newsSlides(refresh = false) {
+    const response = native ? await invoke<Cached<unknown>>("get_news_slides", { refresh }) : cached(await read("/__news/json/slide/index"));
+    return { ...response, data: newsSlides(response.data) };
   },
   async deals(refresh = false): Promise<Cached<NewsItem[]>> {
     if (native) return invoke("get_deals", { refresh });
@@ -450,9 +462,13 @@ export const backend = {
     if (native) return invoke("open_external", { url });
     window.open(url, "_blank", "noopener,noreferrer");
   },
-  async checkUpdates(): Promise<void> {
+  async checkUpdates(): Promise<UpdateCheck> {
     if (native) return invoke("check_for_updates");
-    return this.external("https://smileher.github.io/ITFamily/#download");
+    throw new Error("请在桌面客户端检查更新；浏览器预览可在产品网站下载新版");
+  },
+  async installUpdate(version: string): Promise<void> {
+    if (!native) throw new Error("请在安装版客户端更新");
+    return invoke("install_update", { version });
   },
   async image(url: string): Promise<string> {
     if (!native) return url;

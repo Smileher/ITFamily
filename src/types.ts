@@ -23,6 +23,7 @@ export interface Settings {
   notifyNews: boolean;
   notifyReplies: boolean;
   notifyMessages: boolean;
+  newsChannels: string[];
 }
 export interface Profile {
   id: number;
@@ -182,6 +183,7 @@ export const defaultSettings: Settings = {
   notifyNews: true,
   notifyReplies: true,
   notifyMessages: true,
+  newsChannels: ["news", "win11", "rankm", "labsm", "livem", "itaccountm", "android", "ios", "digi", "auto"],
 };
 export const channels = [
   { id: "news", name: "最新" },
@@ -192,4 +194,24 @@ export const channels = [
   { id: "it", name: "业界" },
   { id: "auto", name: "汽车" },
   { id: "game", name: "游戏" },
+  { id: "rankm", name: "热榜" },
+  { id: "jingdum", name: "精读" },
+  { id: "originalm", name: "原创" },
+  { id: "labsm", name: "评测" },
+  { id: "harmonyos", name: "鸿蒙" },
+  { id: "livem", name: "直播" },
+  { id: "itaccountm", name: "IT号" },
+  { id: "5gm", name: "5G" },
+  { id: "balconym", name: "阳台" },
+  { id: "votenews", name: "投票" },
+  { id: "phonem", name: "手机" },
+  { id: "geekm", name: "学院" },
+  { id: "vrm", name: "VR" },
+  { id: "pcm", name: "电脑" },
+  { id: "jdm", name: "京东精选" },
+  { id: "internetm", name: "网络焦点" },
+  { id: "linuxsm", name: "Linux" },
+  { id: "discoverym", name: "科普" },
 ];
+export interface NewsSlide { title: string; image: string; link: string; isad: boolean; }
+export interface UpdateCheck { mode: "store" | "installed" | "portable" | "development"; available: boolean; version: string; url: string; canInstall: boolean; }

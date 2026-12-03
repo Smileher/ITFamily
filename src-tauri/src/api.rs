@@ -21,6 +21,7 @@ use des::{cipher::{BlockEncrypt, KeyInit}, Des};
 
 pub const CHANNELS: &[&str] = &[
     "news", "win11", "android", "ios", "digi", "it", "auto", "game",
+    "rankm", "jingdum", "originalm", "labsm", "harmonyos", "livem", "itaccountm", "5gm", "balconym", "votenews", "phonem", "geekm", "vrm", "pcm", "jdm", "internetm", "linuxsm", "discoverym",
 ];
 pub struct Api {
     pub client: Client,
@@ -78,7 +79,16 @@ impl Api {
             }
         }
         let fetched = async {
-            let data: Value = if let Some(cursor) = cursor {
+            if channel == "rankm" {
+                let html = self.get("https://m.ithome.com/rankm/").await?.text().await.map_err(network)?;
+                let items = crate::news::parse_ranking(&html)?;
+                self.store.put_cache(&key, &items)?;
+                self.trim()?;
+                return Ok(Cached { data: items, saved_at: now(), stale: false });
+            }
+            let mobile_channel = !["news", "win11", "android", "ios", "digi", "it", "auto", "game"].contains(&channel);
+            let initial_cursor = (now() * 1000).to_string();
+            let data: Value = if let Some(cursor) = cursor.or(mobile_channel.then_some(initial_cursor.as_str())) {
                 let mut url = Url::parse("https://m.ithome.com/api/news/newslistpageget").unwrap();
                 url.query_pairs_mut()
                     .append_pair("Tag", channel)
@@ -522,7 +532,7 @@ impl Api {
     }
 }
 
-fn network(error: impl std::fmt::Display) -> AppError {
+pub(crate) fn network(error: impl std::fmt::Display) -> AppError {
     let _ = error;
     AppError::new("network", "网络请求未完成，请检查连接后重试")
 }
@@ -545,7 +555,7 @@ fn check(response: Response) -> Result<Response> {
         })
     }
 }
-fn cache_fallback<T>(result: Result<Cached<T>>, cached: Option<Cached<T>>) -> Result<Cached<T>> {
+pub(crate) fn cache_fallback<T>(result: Result<Cached<T>>, cached: Option<Cached<T>>) -> Result<Cached<T>> {
     match result {
         Err(error) if ["network", "server"].contains(&error.code.as_str()) => {
             if let Some(mut cached) = cached {

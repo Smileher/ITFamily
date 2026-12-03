@@ -40,9 +40,12 @@ See [project guide](docs/PROJECT_GUIDE.md), [feature status](docs/FEATURES.md), 
 ## Distribution
 
 - Microsoft Store: updates managed by the Store, with an in-app Store update shortcut.
-- Windows x64 / ARM64 portable ZIP: GitHub Releases with SHA-256 checksums; Check for updates opens the product website.
+- Windows x64 / ARM64 installer: signed Tauri update packages on future releases. Check for updates fetches the latest published desktop version each time; after confirmation, installed copies verify the signature and install silently. Store builds use a separate channel.
+- Windows x64 / ARM64 portable ZIP: GitHub Releases with SHA-256 checksums; Check for updates reports the latest version and offers manual download, recommending the Store or installer edition for silent updates.
 - Linux x64 preview: .deb and AppImage; desktop Secret Service required for remembered sign-in. Desktop/tray compatibility still needs community validation.
-- Apple Silicon macOS DMG: GitHub Releases with SHA-256 checksums; Check for updates opens the product website.
+- Apple Silicon macOS DMG: GitHub Releases with SHA-256 checksums; Check for updates reports the latest version and offers manual download, as on Linux.
 - Windows portable builds require WebView2. Application data stays in the user's application data directory.
+
+Windows release builds require this project's `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets. `scripts/build-release.ps1` produces installers, signatures and portable ZIPs; use `-PortableOnly` for a local unsigned portable build. The release workflow publishes `latest.json` only after both Windows architectures are built. Keep the private key outside the repository and back it up securely. Existing releases without a signed installer remain manual downloads until the next release.
 
 Application source is MIT licensed. That license does not grant rights to IT Home content, trademarks, or other third-party material.

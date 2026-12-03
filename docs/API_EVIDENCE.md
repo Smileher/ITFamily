@@ -2,6 +2,14 @@
 
 调研日期：2026-11-24。仅列接口地址，不包含访问凭据。
 
+2026-12-03 匿名读取补充：
+
+- 轮播使用 `https://api.ithome.com/json/slide/index` 的实际数组响应，读取 `title`、`image`、`link`、`isad`，保留官方目标和广告标记。
+- 栏目来自 `https://m.ithome.com/` 官方导航及其 `data-tag`。新增栏目通过 `/api/news/newslistpageget?Tag={tag}&ot={毫秒时间戳}&page=1&hitCountAuthority=false` 核验 `Success=1` 与真实新闻：rankm、jingdum、originalm、labsm、harmonyos、livem、itaccountm、5gm、balconym、votenews、phonem、geekm、vrm、pcm、jdm、internetm、linuxsm、discoverym。原有八个栏目继续沿用原接口。
+- 热榜顺序以官方移动页 `https://m.ithome.com/rankm/` 的 `.rank .placeholder[data-news-id]` 为准，提取标题、日期、图片与评论数，不把历史 `json/newslist/hot` 冒充实时热榜，也不按时间分页。
+- `specialm` 未得到可用列表，未加入。关注、事件、现场的完整读取契约尚未核实，按用户确认暂不提供。以上不代表账号关注流已实测。
+- 客户端更新读取本项目 GitHub Releases 的公开版本与附件；包含已发布的 Preview 桌面版本。安装版只接受当前架构的签名安装包及同一版本 `latest.json`，Tauri 校验签名后静默安装。便携版仅提示手动下载，Store 构建独立跳转本产品商店更新页。
+
 | 用途 | 已观察到的官方依据 |
 | --- | --- |
 | 首页与频道 | `https://api.ithome.com/json/newslist/news`；核验过 news、win11、android、ios、digi、it、auto、game 的列表结构 |

@@ -32,6 +32,7 @@ pub struct Settings {
     pub notify_replies: bool,
     #[serde(default = "default_true")]
     pub notify_messages: bool,
+    pub news_channels: Vec<String>,
 }
 fn default_true() -> bool { true }
 impl Default for Settings {
@@ -61,6 +62,7 @@ impl Default for Settings {
             notify_news: true,
             notify_replies: true,
             notify_messages: true,
+            news_channels: ["news", "win11", "rankm", "labsm", "livem", "itaccountm", "android", "ios", "digi", "auto"].into_iter().map(str::to_owned).collect(),
         }
     }
 }
@@ -74,6 +76,10 @@ impl Settings {
             || !["system", "Microsoft YaHei UI", "SimSun", "Segoe UI"].contains(&self.body_font.as_str())
             || !self.line_height.is_finite() || !(1.5..=2.4).contains(&self.line_height)
             || !["official", "windows", "detected"].contains(&self.device_tail_mode.as_str())
+            || self.news_channels.first().map(String::as_str) != Some("news")
+            || self.news_channels.len() > crate::api::CHANNELS.len()
+            || self.news_channels.iter().any(|id| !crate::api::CHANNELS.contains(&id.as_str()))
+            || self.news_channels.iter().collect::<std::collections::HashSet<_>>().len() != self.news_channels.len()
         {
             return Err(crate::error::AppError::new(
                 "invalid_settings",
@@ -116,6 +122,19 @@ mod tests {
         assert_eq!(stored["backgroundNotifications"], false);
         assert_eq!(stored["backgroundNoticeSeen"], true);
         assert_eq!(stored["notificationsEnabled"], true);
+    }
+    #[test]
+    fn news_channel_preferences_migrate_and_validate_fixed_latest_and_known_ids() {
+        let mut settings: super::Settings = serde_json::from_str(r#"{"theme":"dark"}"#).unwrap();
+        assert_eq!(settings.news_channels[0], "news");
+        settings.news_channels = vec!["news".into(), "linuxsm".into()];
+        assert!(settings.validate().is_ok());
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(saved["newsChannels"], serde_json::json!(["news", "linuxsm"]));
+        for ids in [vec![], vec!["linuxsm"], vec!["news", "news"], vec!["news", "invented"]] {
+            settings.news_channels = ids.into_iter().map(str::to_owned).collect();
+            assert!(settings.validate().is_err());
+        }
     }
 }
 
