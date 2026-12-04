@@ -3,6 +3,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: '要发布的已有版本标签（例如 v0.1.12）'
+        required: true
+        type: string
 permissions:
   contents: write
 jobs:
@@ -14,6 +19,8 @@ jobs:
         architecture: [x64, arm64]
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
       - uses: pnpm/action-setup@v4
         with:
           version: 11
@@ -53,9 +60,12 @@ jobs:
             src-tauri/target/release-assets/${{ matrix.architecture }}/ITFamily_${{ steps.portable.outputs.version }}_${{ matrix.architecture }}_setup.exe.sig
             src-tauri/target/release-assets/${{ matrix.architecture }}/SHA256SUMS.txt
   mac:
-    runs-on: macos-latest
+    # 使用 Intel runner 交叉编译，避开 ARM64 runner 容量不足导致的排队取消。
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
       - uses: pnpm/action-setup@v4
         with:
           version: 11
@@ -71,13 +81,14 @@ jobs:
           path: |
             ~/.cargo/registry
             src-tauri/target
-          key: release-mac-arm64-${{ hashFiles('src-tauri/Cargo.lock') }}
+          key: release-mac-intel-to-arm64-${{ hashFiles('src-tauri/Cargo.lock') }}
       - run: pnpm install --frozen-lockfile
       - run: node scripts/check-version.mjs
       - name: Build Apple Silicon DMG
         run: pnpm tauri build --target aarch64-apple-darwin --bundles dmg --ci -- --locked
       - name: Prepare Mac release assets
         run: |
+          lipo -verify_arch arm64 src-tauri/target/aarch64-apple-darwin/release/ITFamily
           VERSION=$(node -p 'JSON.parse(require("fs").readFileSync("package.json","utf8")).version')
           mkdir -p mac-assets
           cp src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*_${VERSION}_*.dmg "mac-assets/ITFamily_${VERSION}_mac_arm64.dmg"
@@ -91,6 +102,8 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
       - uses: pnpm/action-setup@v4
         with:
           version: 11
@@ -131,10 +144,12 @@ jobs:
           path: linux-assets/*
   publish:
     needs: [build, mac, linux]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && startsWith(inputs.release_tag, 'v'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
