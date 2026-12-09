@@ -126,7 +126,7 @@ export default function App() {
   const closeReply = useCallback(async () => {
     try { await replyFlush.current(); setReplyTarget(null); return true; } catch (error) { setError(errorText(error)); return false; }
   }, []);
-  const readingOrigins = useRef<{ article: Cached<Article> | null; selected: number | null; scrolls: [Element, number][]; flush: () => Promise<void>; source: typeof sourceReading; comment?: number }[]>([]);
+  const readingOrigins = useRef<{ article: Cached<Article> | null; selected: number | null; scrolls: [WeakRef<Element>, number][]; flush: () => Promise<void>; source: typeof sourceReading; comment?: number }[]>([]);
   const sourceGeneration = useRef(0);
   const [blockedIds, setBlockedIds] = useState(new Set<number>());
   const [blacklistKey, setBlacklistKey] = useState(0);
@@ -174,6 +174,11 @@ export default function App() {
   const [imageError, setImageError] = useState(false);
   const imageGeneration = useRef(0);
   const viewerImage = useRef("");
+  const viewerRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    viewerRequest.current?.abort();
+    releaseDisplayImage(viewerImage.current);
+  }, []);
   const [listWidth, setListWidth] = useState(360);
   const draggingSplit = useRef(false);
   const [confirm, setConfirm] = useState<{
@@ -269,6 +274,8 @@ export default function App() {
     return () => { void subscription.then((unlisten) => unlisten()); };
   }, [loginOpened]);
   const closeImage = useCallback(() => {
+    viewerRequest.current?.abort();
+    viewerRequest.current = null;
     imageGeneration.current += 1;
     releaseDisplayImage(viewerImage.current);
     viewerImage.current = "";
@@ -277,6 +284,9 @@ export default function App() {
     setImageError(false);
   }, []);
   const showImage = useCallback((source: string, display = source, gallery: string[] = [source]) => {
+    viewerRequest.current?.abort();
+    const controller = new AbortController();
+    viewerRequest.current = controller;
     const token = ++imageGeneration.current;
     releaseDisplayImage(viewerImage.current);
     viewerImage.current = "";
@@ -286,7 +296,7 @@ export default function App() {
     setImageLoading(display === normalized);
     setImageError(false);
     {
-      void loadDisplayImage(normalized)
+      void loadDisplayImage(normalized, controller.signal)
         .then((value) => {
           if (token !== imageGeneration.current) {
             releaseDisplayImage(value);
@@ -557,7 +567,7 @@ export default function App() {
       const roots = [articleScroll.current, document.querySelector('.profile-dialog[data-active="true"]')].filter((root): root is HTMLElement => !!root);
       const elements = roots.flatMap((root) => [root, ...Array.from(root.querySelectorAll(".account-page, .account-content, .profile-stream, .message-list, .circle-reading, .fui-DialogContent"))]).filter((element) => element.scrollTop > 0);
       // Each profile-to-source visit retains its own dialog, list and reading position.
-      readingOrigins.current.push({ article, selected, scrolls: elements.map((element) => [element, element.scrollTop]), flush: flush.current, source: sourceReading, comment: targetComment });
+      readingOrigins.current.push({ article, selected, scrolls: elements.map((element) => [new WeakRef(element), element.scrollTop]), flush: flush.current, source: sourceReading, comment: targetComment });
       setSourceDepth((depth) => depth + 1);
       setSourceReading({ kind, id, comment, label: userTarget ? "个人主页" : view === "messages" ? "消息" : "我的" });
       setFocused(false);
@@ -586,7 +596,7 @@ export default function App() {
       setError("");
       requestAnimationFrame(() => {
         if (!origin?.article) flush.current = origin?.flush || (async () => {});
-        origin?.scrolls.forEach(([element, top]) => { element.scrollTop = top; });
+        origin?.scrolls.forEach(([reference, top]) => { const element = reference.deref(); if (element) element.scrollTop = top; });
       });
     } catch (e) { setError(errorText(e)); }
   }

@@ -6,6 +6,7 @@ import { circleTextElements, readCircleDraft } from "../circle-compose";
 import type { CircleAttachment, CircleDraft } from "../circle-compose";
 import type { CircleTopic } from "../types";
 import EmojiPicker from "./EmojiPicker";
+import { observeImage } from "../image-visibility";
 
 const emptyDraft = (): CircleDraft => ({ version: 1, body: "", images: [], bigImage: false });
 export default function CircleComposer({ id, reply, name, topics, initialTopic, account, readOnly, registerFlush, onClose, onSent }: {
@@ -22,13 +23,17 @@ export default function CircleComposer({ id, reply, name, topics, initialTopic, 
   const [importing, setImporting] = useState(false);
   const [sent, setSent] = useState(false);
   const [previews, setPreviews] = useState<Record<string, string>>({});
-  const [preview, setPreview] = useState("");
+  const [preview, setPreview] = useState<CircleAttachment | null>(null);
+  const [previewUrl, setPreviewUrl] = useState("");
   const [uploads, setUploads] = useState<Record<string, string>>({});
   const [panel, setPanel] = useState<"" | "emoji" | "link">("");
   const [linkTitle, setLinkTitle] = useState("");
   const [linkUrl, setLinkUrl] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const imageList = useRef<HTMLDivElement>(null);
   const previewUrls = useRef(new Map<string, string>());
+  const loadingPreviews = useRef(new Set<string>());
+  const loadPreviews = useRef<() => void>(() => {});
   const pending = useRef<{ topic: number; draft: CircleDraft } | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -80,16 +85,64 @@ export default function CircleComposer({ id, reply, name, topics, initialTopic, 
       if (!ids.has(key)) { URL.revokeObjectURL(url); previewUrls.current.delete(key); }
     }
     setPreviews(Object.fromEntries(previewUrls.current));
-    for (const image of draft.images) {
-      if (previewUrls.current.has(image.id)) continue;
-      void backend.circleImageData(image.id, image.mime, account).then((url) => {
-        if (!active || !live.current) { URL.revokeObjectURL(url); return; }
-        previewUrls.current.set(image.id, url);
-        setPreviews(Object.fromEntries(previewUrls.current));
-      }).catch((e) => { if (active) setError(errorText(e)); });
+    const wanted = new Map<string, CircleAttachment>();
+    const visible = new Map<string, Set<Element>>();
+    const running = loadingPreviews.current;
+    function loadVisible() {
+      if (!active) return;
+      for (const image of wanted.values()) {
+        if (running.size >= 2) break;
+        if (running.has(image.id) || previewUrls.current.has(image.id)) continue;
+        running.add(image.id);
+        void backend.circleImageData(image.id, image.mime, account).then((url) => {
+          if (!active || !live.current || !wanted.has(image.id)) { URL.revokeObjectURL(url); return; }
+          previewUrls.current.set(image.id, url);
+          setPreviews(Object.fromEntries(previewUrls.current));
+        }).catch((e) => {
+          if (active && wanted.has(image.id)) { wanted.delete(image.id); setError(errorText(e)); }
+        }).finally(() => { running.delete(image.id); loadPreviews.current(); });
+      }
     }
-    return () => { active = false; };
+    loadPreviews.current = loadVisible;
+    const images = new Map(draft.images.map((image) => [image.id, image]));
+    const stops = Array.from(imageList.current?.querySelectorAll<HTMLElement>("[data-image-id]") || [], (element) => {
+      const image = images.get(element.dataset.imageId!)!;
+      return observeImage(element, (entry) => {
+        if (entry.isIntersecting) {
+          const elements = visible.get(image.id) || new Set<Element>();
+          elements.add(element); visible.set(image.id, elements);
+          wanted.set(image.id, image); loadVisible();
+        }
+        else {
+          const elements = visible.get(image.id);
+          elements?.delete(element);
+          if (elements?.size) return;
+          visible.delete(image.id);
+          wanted.delete(image.id);
+          const url = previewUrls.current.get(image.id);
+          if (url) {
+            URL.revokeObjectURL(url); previewUrls.current.delete(image.id);
+            setPreviews(Object.fromEntries(previewUrls.current));
+          }
+        }
+      }, 100);
+    });
+    return () => {
+      active = false; wanted.clear(); for (const stop of stops) stop();
+      if (loadPreviews.current === loadVisible) loadPreviews.current = () => {};
+    };
   }, [imageKey, account]);
+  useEffect(() => {
+    setPreviewUrl("");
+    if (!preview) return;
+    let active = true;
+    let original = "";
+    void backend.circleImageData(preview.id, preview.mime, account).then((url) => {
+      if (!active) { URL.revokeObjectURL(url); return; }
+      original = url; setPreviewUrl(url);
+    }).catch((e) => { if (active) { setError(errorText(e)); setPreview(null); } });
+    return () => { active = false; if (original) URL.revokeObjectURL(original); };
+  }, [preview?.id, account]);
   function edit(value: CircleDraft) {
     draftRef.current = value; setDraft(value); setError("");
     pending.current = { topic: id ? 0 : topic, draft: value };
@@ -204,8 +257,8 @@ export default function CircleComposer({ id, reply, name, topics, initialTopic, 
           insert(linkTitle.trim() ? `[${linkTitle.trim()}](${linkUrl.trim()})` : linkUrl.trim()); setLinkTitle(""); setLinkUrl(""); setPanel("");
         }}>插入</Button>
       </div>}
-      {!!draft.images.length && <div className="circle-compose-images">{draft.images.map((image, index) => <div className="circle-compose-image" key={`${image.id}:${index}`}>
-        <button className="circle-compose-preview" disabled={!previews[image.id]} aria-label={`查看图片 ${index + 1}`} onClick={() => setPreview(previews[image.id])}>
+      {!!draft.images.length && <div className="circle-compose-images" ref={imageList}>{draft.images.map((image, index) => <div className="circle-compose-image" data-image-id={image.id} key={`${image.id}:${index}`}>
+        <button className="circle-compose-preview" disabled={!previews[image.id]} aria-label={`查看图片 ${index + 1}`} onClick={() => setPreview(image)}>
           {previews[image.id] ? <img src={previews[image.id]} alt={`待发布图片 ${index + 1}`} /> : <span className="muted tiny">正在读取图片…</span>}
           <span className="circle-image-number">{index + 1}</span>
         </button>
@@ -227,9 +280,9 @@ export default function CircleComposer({ id, reply, name, topics, initialTopic, 
       <Button appearance="primary" disabled={disabled || !draft.body.trim() || (!id && !topic)} onClick={() => void send()}>{sending ? "处理中…" : id ? "发表回复" : "发布动态"}</Button>
     </DialogActions>
   </DialogBody>
-    <Dialog open={!!preview} onOpenChange={(_, data) => { if (!data.open) setPreview(""); }}><DialogSurface className="circle-local-preview"><DialogBody>
-      <DialogTitle>图片预览</DialogTitle><DialogContent><img src={preview || undefined} alt="待发布图片预览" /></DialogContent>
-      <DialogActions><Button onClick={() => setPreview("")}>关闭预览</Button></DialogActions>
+    <Dialog open={!!preview} onOpenChange={(_, data) => { if (!data.open) setPreview(null); }}><DialogSurface className="circle-local-preview"><DialogBody>
+      <DialogTitle>图片预览</DialogTitle><DialogContent>{previewUrl ? <img src={previewUrl} alt="待发布图片预览" /> : <span>正在读取图片…</span>}</DialogContent>
+      <DialogActions><Button onClick={() => setPreview(null)}>关闭预览</Button></DialogActions>
     </DialogBody></DialogSurface></Dialog>
   </DialogSurface></Dialog>;
 }

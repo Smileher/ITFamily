@@ -1,40 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import { backend, native } from "../bridge";
 import { imagePreview } from "../image-url";
+import { createImageLoader } from "../image-loader";
+import { observeImage } from "../image-visibility";
 
-const active = new Map<string, Promise<string>>();
-let running = 0;
-const waiting: (() => void)[] = [];
-async function resolveImage(url: string): Promise<string> {
-  if (running >= 4) await new Promise<void>((resolve) => waiting.push(resolve));
-  running += 1;
-  try {
-    return await backend.image(url);
-  } finally {
-    running -= 1;
-    waiting.shift()?.();
-  }
-}
-export function loadImage(url: string): Promise<string> {
-  let request = active.get(url);
-  if (!request) {
-    request = resolveImage(url)
-      .catch(() => url)
-      .finally(() => active.delete(url));
-    active.set(url, request);
-  }
-  return request;
-}
-export async function loadDisplayImage(url: string): Promise<string> {
-  const source = await loadImage(url);
+export const loadImage = createImageLoader((url) => backend.image(url));
+export async function loadDisplayImage(url: string, signal?: AbortSignal): Promise<string> {
+  const source = await loadImage(url, signal);
+  signal?.throwIfAborted();
   if (!native || !/^https?:\/\/asset\.localhost\//.test(source)) return source;
   try {
     // Revocable URLs let Chromium release decoded frames instead of retaining each
     // previously visited asset URL in its image cache. Originals remain on disk.
-    const response = await fetch(source, { cache: "no-store" });
+    const response = await fetch(source, { cache: "no-store", signal });
     if (!response.ok) return source;
-    return URL.createObjectURL(await response.blob());
+    const blob = await response.blob();
+    signal?.throwIfAborted();
+    return URL.createObjectURL(blob);
   } catch {
+    signal?.throwIfAborted();
     return source;
   }
 }
@@ -64,16 +48,19 @@ export default function CachedImage({
     let request = 0;
     let displayed = "";
     let usedOriginal = false;
+    let pending: AbortController | undefined;
     if (!/^https:\/\//i.test(src)) return;
     const show = (url: string, token: number) => {
-      void loadDisplayImage(url).then((value) => {
+      pending?.abort();
+      pending = new AbortController();
+      void loadDisplayImage(url, pending.signal).then((value) => {
         if (live && visible && token === request) {
           releaseDisplayImage(displayed);
           displayed = value;
           setFailed(false);
           setReady(value);
         } else releaseDisplayImage(value);
-      });
+      }).catch(() => {});
     };
     retryOriginal.current = () => {
       if (!live || !visible) return;
@@ -81,9 +68,9 @@ export default function CachedImage({
       usedOriginal = true;
       show(src, ++request);
     };
-    const observer = new IntersectionObserver(
-      (entries) => {
-        visible = entries.some((e) => e.isIntersecting);
+    const stopObserving = ref.current ? observeImage(ref.current,
+      (entry) => {
+        visible = entry.isIntersecting;
         const token = ++request;
         if (visible) {
           usedOriginal = false;
@@ -92,18 +79,17 @@ export default function CachedImage({
           usedOriginal = preview === src;
           show(preview, token);
         } else {
+          pending?.abort();
           // Keep the sized wrapper, release decoded pixels outside the reading area.
           setReady("");
           releaseDisplayImage(displayed);
           displayed = "";
         }
-      },
-      { rootMargin: "300px" },
-    );
-    if (ref.current) observer.observe(ref.current);
+      }) : undefined;
     return () => {
       live = false;
-      observer.disconnect();
+      pending?.abort();
+      stopObserving?.();
       releaseDisplayImage(displayed);
     };
   }, [src]);

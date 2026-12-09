@@ -4,6 +4,7 @@ import { backend, native } from "../bridge";
 import { loadDisplayImage, releaseDisplayImage } from "./CachedImage";
 import { imagePreview } from "../image-url";
 import { articleId, errorText } from "../domain";
+import { observeImage } from "../image-visibility";
 
 export function sanitizeArticle(html: string): string {
   const template = document.createElement("template");
@@ -142,12 +143,24 @@ export default function ArticleBody({
     return template.innerHTML;
   }, [html]);
   useEffect(() => {
+    const media = Array.from(root.current?.querySelectorAll<HTMLMediaElement>("video,audio") || []);
+    return () => {
+      for (const item of media) {
+        item.pause();
+        item.removeAttribute("src");
+        item.querySelectorAll("source").forEach((source) => source.removeAttribute("src"));
+        item.load();
+      }
+    };
+  }, [clean]);
+  useEffect(() => {
     const element = root.current;
     if (!element || !showImages) return;
     let live = true;
     const visible = new WeakSet<Element>();
     const displayed = new Map<HTMLImageElement, string>();
     const requests = new WeakMap<HTMLImageElement, number>();
+    const pending = new Map<HTMLImageElement, AbortController>();
     const originals = new WeakSet<HTMLImageElement>();
     function load(image: HTMLImageElement, original = false) {
       const src = image.dataset.originalSrc;
@@ -157,39 +170,43 @@ export default function ArticleBody({
       else originals.delete(image);
       const token = (requests.get(image) || 0) + 1;
       requests.set(image, token);
+      pending.get(image)?.abort();
+      const controller = new AbortController();
+      pending.set(image, controller);
       image.dataset.imageState = "loading";
       image.style.height = "auto";
-      void loadDisplayImage(target).then((value) => {
+      void loadDisplayImage(target, controller.signal).then((value) => {
         if (live && image.isConnected && visible.has(image) && requests.get(image) === token) {
           releaseDisplayImage(displayed.get(image) || "");
           displayed.set(image, value);
           image.src = value;
         } else releaseDisplayImage(value);
+      }).catch(() => {}).finally(() => {
+        if (pending.get(image) === controller) pending.delete(image);
       });
     }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          const image = entry.target as HTMLImageElement;
-          if (!entry.isIntersecting) {
-            visible.delete(image);
-            requests.set(image, (requests.get(image) || 0) + 1);
-            if (image.naturalWidth && image.naturalHeight)
-              image.style.aspectRatio = `${image.naturalWidth}/${image.naturalHeight}`;
-            image.removeAttribute("src");
-            releaseDisplayImage(displayed.get(image) || "");
-            displayed.delete(image);
-            continue;
-          }
-          if (!visible.has(image)) {
-            visible.add(image);
-            load(image);
-          }
-        }
-      },
-      { rootMargin: "500px" },
-    );
-    element.querySelectorAll("img").forEach((img) => {
+    const stopObserving: (() => void)[] = [];
+    const visibilityChanged = (entry: IntersectionObserverEntry) => {
+      const image = entry.target as HTMLImageElement;
+      if (!entry.isIntersecting) {
+        pending.get(image)?.abort();
+        pending.delete(image);
+        visible.delete(image);
+        requests.set(image, (requests.get(image) || 0) + 1);
+        if (image.naturalWidth && image.naturalHeight)
+          image.style.aspectRatio = `${image.naturalWidth}/${image.naturalHeight}`;
+        image.removeAttribute("src");
+        releaseDisplayImage(displayed.get(image) || "");
+        displayed.delete(image);
+        return;
+      }
+      if (!visible.has(image)) {
+        visible.add(image);
+        load(image);
+      }
+    };
+    const images = Array.from(element.querySelectorAll("img"));
+    images.forEach((img) => {
       const alt = img.alt;
       img.onload = () => {
         img.alt = alt;
@@ -205,12 +222,14 @@ export default function ArticleBody({
         img.style.height = "96px";
       };
       retries.current.set(img, () => load(img, true));
-      observer.observe(img);
+      stopObserving.push(observeImage(img, visibilityChanged, 500));
     });
     return () => {
       live = false;
-      observer.disconnect();
-      element.querySelectorAll("img").forEach((image) => {
+      for (const stop of stopObserving) stop();
+      for (const controller of pending.values()) controller.abort();
+      pending.clear();
+      images.forEach((image) => {
         image.onload = null;
         image.onerror = null;
         image.removeAttribute("src");

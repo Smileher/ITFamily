@@ -6,9 +6,10 @@ impl Api {
     pub async fn news_slides(&self, refresh: bool) -> Result<Cached<Value>> {
         let key = "news:slides";
         let cached = self.store.cache::<Value>(key)?;
-        if !refresh {
-            if let Some(value) = cached.as_ref().filter(|v| now().saturating_sub(v.saved_at) < 300) { return Ok(value.clone()); }
-        }
+        let cached = match cached {
+            Some(value) if !refresh && now().saturating_sub(value.saved_at) < 300 => return Ok(value),
+            other => other,
+        };
         let result = async {
             let value: Value = self.get("https://api.ithome.com/json/slide/index").await?.json().await.map_err(crate::api::network)?;
             if !value.is_array() { return Err(AppError::new("protocol", "轮播响应格式已变化")); }

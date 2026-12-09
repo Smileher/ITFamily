@@ -87,6 +87,7 @@ impl Api {
         let mut body = format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file1\"; filename=\"{id}\"\r\nContent-Type: application/json\r\n\r\n").into_bytes();
         body.extend_from_slice(&bytes);
         body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+        drop(bytes);
         let mut request = self.account_headers(self.client.post(url.clone()), &url, &token)?;
         if !hash.is_empty() {
             request = request.header("userhash", url::form_urlencoded::byte_serialize(hash.as_bytes()).collect::<String>());

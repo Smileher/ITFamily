@@ -70,14 +70,10 @@ impl Api {
         }
         let key = format!("news:v2:{channel}:{}", cursor.unwrap_or_default());
         let cached = self.store.cache::<Vec<NewsItem>>(&key)?;
-        if !refresh {
-            if let Some(v) = cached
-                .as_ref()
-                .filter(|v| now().saturating_sub(v.saved_at) < 120)
-            {
-                return Ok(v.clone());
-            }
-        }
+        let cached = match cached {
+            Some(value) if !refresh && now().saturating_sub(value.saved_at) < 120 => return Ok(value),
+            other => other,
+        };
         let fetched = async {
             if channel == "rankm" {
                 let html = self.get("https://m.ithome.com/rankm/").await?.text().await.map_err(network)?;
@@ -147,14 +143,10 @@ impl Api {
     pub async fn deals(&self, refresh: bool) -> Result<Cached<Vec<NewsItem>>> {
         let key = "deals:home";
         let cached = self.store.cache::<Vec<NewsItem>>(key)?;
-        if !refresh {
-            if let Some(value) = cached
-                .as_ref()
-                .filter(|value| now().saturating_sub(value.saved_at) < 300)
-            {
-                return Ok(value.clone());
-            }
-        }
+        let cached = match cached {
+            Some(value) if !refresh && now().saturating_sub(value.saved_at) < 300 => return Ok(value),
+            other => other,
+        };
         let fetched = async {
             let html = self
                 .get("https://www.ithome.com/")
@@ -220,11 +212,10 @@ impl Api {
         }
         let key = format!("circle:public:v1:{kind}:{id}:{page}:{menu}:{stamp}");
         let cached = self.store.cache::<Value>(&key)?;
-        if !refresh {
-            if let Some(value) = cached.as_ref().filter(|v| now().saturating_sub(v.saved_at) < 60) {
-                return Ok(value.clone());
-            }
-        }
+        let cached = match cached {
+            Some(value) if !refresh && now().saturating_sub(value.saved_at) < 60 => return Ok(value),
+            other => other,
+        };
         let fetched = async {
             // Public browsing deliberately sends no account credentials.
             let response = check(self.client.get(url).header(REFERER, "https://quan.ithome.com/").send().await.map_err(network)?)?;
@@ -244,14 +235,10 @@ impl Api {
         validate_id(id)?;
         let key = format!("article:{id}");
         let cached = self.store.cache::<Article>(&key)?;
-        if !refresh {
-            if let Some(v) = cached
-                .as_ref()
-                .filter(|v| now().saturating_sub(v.saved_at) < 1800)
-            {
-                return Ok(v.clone());
-            }
-        }
+        let cached = match cached {
+            Some(value) if !refresh && now().saturating_sub(value.saved_at) < 1800 => return Ok(value),
+            other => other,
+        };
         let fetched = async {
             let data: Value = self
                 .get(&format!("https://api.ithome.com/json/newscontent/{id}"))
@@ -269,6 +256,10 @@ impl Api {
                 .and_then(Value::as_str)
                 .ok_or_else(|| AppError::new("protocol", "正文内容缺失"))?
                 .to_owned();
+            let author = text(&data, "newsauthor");
+            let source = text(&data, "newssource");
+            // Release the response tree before downloading the separate comment page.
+            drop(data);
             let page = self
                 .get(&canonical_url(id))
                 .await?
@@ -276,11 +267,12 @@ impl Api {
                 .await
                 .map_err(network)?;
             let sn = comment_sn(&page).unwrap_or_default();
+            drop(page);
             let article = Article {
                 item,
                 html,
-                author: text(&data, "newsauthor"),
-                source: text(&data, "newssource"),
+                author,
+                source,
                 sn,
             };
             self.store.put_cache(&key, &article)?;
@@ -527,6 +519,7 @@ impl Api {
             bytes.extend_from_slice(&chunk);
         }
         let path = self.store.save_image(&key, &bytes)?;
+        drop(bytes);
         self.trim()?;
         Ok(path.to_string_lossy().into_owned())
     }
