@@ -1174,7 +1174,6 @@ export default function App() {
               onBlacklistChanged={() => setBlacklistKey((value) => value + 1)}
               onFavoritesChanged={() => setFavoritesRefresh((value) => value + 1)}
               unreadBadges={unreadBadges}
-              onRead={markViewed}
               onArticle={(id, comment) => void openSource("news", id, comment)}
               onPost={(id, comment) => void openSource("post", id, comment)} />
           ) : view === "settings" ? (

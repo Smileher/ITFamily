@@ -54,7 +54,6 @@ export default function AccountCenter({
   onBlacklistChanged,
   onFavoritesChanged,
   unreadBadges,
-  onRead,
 }: {
   profile: Profile;
   tab: AccountTab;
@@ -69,7 +68,6 @@ export default function AccountCenter({
   onBlacklistChanged: () => void;
   onFavoritesChanged: () => void;
   unreadBadges?: { comments: number; posts: number };
-  onRead?: (kind: "news-replies" | "circle-replies") => void;
 }) {
   const [rows, setRows] = useState<AccountRow[]>([]);
   const [page, setPage] = useState(1);
@@ -97,10 +95,6 @@ export default function AccountCenter({
             );
       if (token !== generation.current) return;
       const incoming = accountRows(tab, data);
-      const kind = tab === "comments" ? "news-replies" : tab === "posts" ? "circle-replies" : null;
-      if (kind && !readOnly && !append) {
-        void backend.messageRead(kind).then(() => { if (token === generation.current) onRead?.(kind); }).catch((e) => { if (token === generation.current) setError(`内容已读取，${errorText(e)}`); });
-      }
       setRows((current) =>
         append
           ? [
