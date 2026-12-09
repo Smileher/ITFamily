@@ -87,12 +87,24 @@ try {
   // this test so render regressions never mutate the user's unread state.
   await app.evaluate(() => {
     const original = window.__TAURI_INTERNALS__.invoke.bind(window.__TAURI_INTERNALS__);
-    window.__TAURI_INTERNALS__.invoke = async (command, args) => {
-      if (command === "message_read") return;
-      if (command === "notice_sync") return { badges: await original("badge_counts"), notificationError: "只读测试不发送通知" };
-      return original(command, args);
+    const fetchNative = window.fetch.bind(window);
+    window.__readInterceptionVerified = false;
+    // invoke 在当前原生运行时不可覆盖；沿已核验的 IPC fetch 协议屏蔽写入。
+    window.fetch = async (input, options) => {
+      const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+      if (url.hostname === "ipc.localhost") {
+        const command = decodeURIComponent(url.pathname.slice(1));
+        const response = value => new Response(JSON.stringify(value), { headers: { "Content-Type": "application/json", "Tauri-Response": "ok" } });
+        if (command === "message_read") { window.__readInterceptionVerified = true; return response(null); }
+        if (command === "notice_sync") return response({ badges: await original("badge_counts"), notificationError: "只读测试不发送通知" });
+      }
+      return fetchNative(input, options);
     };
   });
+  assert.equal(await app.evaluate(async () => {
+    try { await window.__TAURI_INTERNALS__.invoke("message_read", { kind: "test-intercept", id: 0 }); return window.__readInterceptionVerified; }
+    catch { return false; }
+  }), true, "Read markers must be intercepted before opening account pages");
   const runtimeErrors = [];
   app.on("pageerror", (e) => runtimeErrors.push(e.message));
   const call = (command, args = {}) =>
@@ -200,7 +212,7 @@ try {
     report.followingRenderedRows = await app.locator(".account-row").count();
     if (report.followingRows > 0) assert.ok(report.followingRenderedRows > 0, "Official followed users must render in the UI");
     await app.getByRole("button", { name: "消息", exact: true }).click();
-    for (const label of ["新闻回复", "圈子回复", "会话与通知", "新闻回复"]) {
+    for (const label of ["评论回复", "帖子回复", "私信与通知", "评论回复"]) {
       await app.getByRole("tab", { name: label, exact: true }).click();
       await app.waitForTimeout(500);
       assert.equal(await app.locator(".message-page").count(), 1);

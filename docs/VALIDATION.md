@@ -1,5 +1,21 @@
 # 验证记录
 
+## 消息修复专项（2026-12-09，0.1.13 本地测试包）
+
+| 检查 | 实际结果 |
+| --- | --- |
+| 前端构建与逻辑 | `pnpm build`、`pnpm test` 通过，42 项逻辑测试通过；新增 `newsReplyPage_displays_received_children_and_keeps_original_context`、`newsReplyPage_repeated_parent_keeps_distinct_replies_and_deduplicates_reply_ids`、`newsReplyPage_uses_ten_row_page_and_received_reply_cursor`、`newsReplyPage_missing_reply_never_presents_own_comment_as_incoming`、`newsReplyPage_preserves_direct_reply_contract_and_rejects_invalid_lists` |
+| 合成响应界面回归 | `ITHOME_FIXTURES_ONLY=1 node --experimental-strip-types tests/features-smoke.mjs` 通过；`receivedReplyIdentity`、`replyPagination`、`messageLayout`、`missingReply`、`failedReplyRead`、`replyRequestRace`、`ownContentUnread`、`readonlyMessages` 均通过；桌面与 375px 截图仅使用合成账号，已查看布局 |
+| 通知回归 | 指定本地 Vite 地址后执行 `node --experimental-strip-types --test tests/notifications-smoke.mjs`，7 项通过，包含通知点击进入帖子回复分类 |
+| Windows x64 Release | `scripts/build-release.ps1 -Architecture x64 -PortableOnly` 成功；不改版本、依赖或更新通道，生成免安装 exe 和 ZIP |
+| 真实账号消息专项 | `node tests/native-messages.mjs` 使用新 exe，通过 `nativeReceivedReplyIdentity`、`nativeReceivedReplyContent`、`nativeReceivedReplyContext`、`nativeReplyPaginationCursor`、`nativeReplyPaginationDistinctIncoming`、`nativeCircleReplyIdentity`；先用无效分类验证 IPC 请求层的已读拦截有效，再打开消息；不截图、不记录身份、正文或凭据；session/settings 哈希前后一致 |
+| 原有整套原生检查 | `node tests/native-readonly.mjs` 被既有“实时新闻必须存在置顶项”断言阻断；当前新闻接口无置顶，不将整套检查记为通过，也未改动该断言 |
+| 编码与范围 | 本次文件的差异空白检查通过；扫描替换符、常见中文乱码与拉丁乱码特征未命中；保留并基于已有图片内存修复提交继续工作 |
+
+核验中发现当前 Tauri 的 `invoke` 属性不可覆盖，旧原生测试通过赋值屏蔽已读的方法无效。早期专项尝试打开评论分类可能已同步已读，无法据此宣称整轮未修改官方未读；已修正原生测试为请求层拦截，并在最终专项运行前验证拦截生效。最终通过的专项没有发送真实已读请求。
+
+本轮仅处理消息页和相关未读问题；“我的”主页及投稿页未整体改版，投稿回复继续使用已有官方页面入口。已有回复的真实读取与模拟响应写入测试，不代表已触发新的真实回复、完成新消息到达的系统推送验证，或完成 ARM64、商店实测。
+
 ## 0.1.3 本轮验证（2026-11-24）
 
 | 检查 | 实际结果 |
