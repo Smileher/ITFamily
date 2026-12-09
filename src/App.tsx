@@ -1193,7 +1193,7 @@ export default function App() {
               initialCategory={settingsStartPage}
             />
           ) : officialView ? (
-            <MessageCenter key={profile.id} profile={profile} onLogin={openLogin} onImage={showImage} initialTab={messageTab} onRead={markViewed} readOnly={settings.readOnly}
+            <MessageCenter key={profile.id} profile={profile} onLogin={openLogin} onImage={showImage} initialTab={messageTab} onRead={markViewed} readOnly={settings.readOnly} unreadBadges={unreadBadges}
               onArticle={(id, comment) => void openSource("news", id, comment)}
               onPost={(id, comment) => void openSource("post", id, comment)} />
           ) : null}

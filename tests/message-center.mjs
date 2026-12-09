@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+
+// 只使用合成 IPC 响应；不读取或修改真实账号。
+export async function checkMessageCenter(page) {
+  await page.evaluate(() => { window.__fixture.messageCase = "nested"; });
+  await page.getByRole("tab", { name: "评论回复", exact: true }).click();
+  await page.locator('.message-reply[data-reply-id="91"]').waitFor();
+  assert.equal(await page.locator(".message-reply").count(), 10, "receivedReplyIdentity: ten replies to the same parent stay distinct");
+  assert.match(await page.locator(".message-reply").first().locator(":scope > div > .comment-content").innerText(), /合成收到回复100/);
+  assert.equal(await page.locator(".message-original").first().locator(".comment-content").innerText(), "合成原评论");
+  assert.equal(await page.locator(".message-list > .load-more").isVisible(), true);
+  await page.locator(".message-list > .load-more").click();
+  await page.locator('.message-reply[data-reply-id="89"]').waitFor();
+  assert.equal(await page.locator(".message-reply").count(), 12, "replyPagination: repeated received ID is removed while new replies survive");
+  const calls = await page.evaluate(() => window.__fixture.calls.filter(c => c.command === "message_data" && c.kind === "news-replies"));
+  assert.equal(calls.at(-1).cursor, 91, "replyPagination: cursor uses the received reply rather than parent 8000");
+  assert.equal(await page.locator(".message-list > .load-more").count(), 0);
+  const sidebar = await page.locator(".message-sidebar").boundingBox();
+  const content = await page.locator(".message-content").boundingBox();
+  assert.ok(sidebar.x + sidebar.width < content.x, "messageLayout: desktop separates navigation and replies");
+  await page.locator(".message-list").evaluate(element => { element.scrollTop = 0; });
+  await page.screenshot({ path: "test-results/messages-received-desktop.png" });
+  await page.setViewportSize({ width: 375, height: 860 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, "messageLayout: narrow screen has no horizontal overflow");
+  assert.equal(await page.locator(".message-conversations").isVisible(), false);
+  await page.screenshot({ path: "test-results/messages-received-mobile.png" });
+  await page.setViewportSize({ width: 1280, height: 860 });
+
+  await page.evaluate(() => { window.__fixture.messageCase = "missing"; });
+  await page.getByRole("button", { name: "刷新消息", exact: true }).click();
+  await page.getByText("回复已删除或不可见，可打开原文核对。", { exact: true }).first().waitFor();
+  assert.equal(await page.locator(".message-reply").count(), 2, "missingReply: unavailable rows stay explicit");
+  assert.equal(await page.locator(".message-expand").count(), 0, "missingReply: no guessed reply target");
+  assert.equal(await page.locator(".message-reply").first().locator(":scope > div > .comment-content").innerText(), "", "missingReply: own content never becomes incoming");
+
+  const readsBeforeFailure = await page.evaluate(() => window.__fixture.calls.filter(c => c.command === "message_read").length);
+  await page.evaluate(() => { window.__fixture.messageCase = "error"; });
+  await page.getByRole("button", { name: "刷新消息", exact: true }).click();
+  await page.locator(".message-content [role=alert]").waitFor();
+  assert.match(await page.locator(".message-content [role=alert]").innerText(), /模拟回复读取失败/);
+  assert.equal(await page.evaluate(() => window.__fixture.calls.filter(c => c.command === "message_read").length), readsBeforeFailure, "failedReplyRead: failed loading preserves unread");
+  await page.evaluate(() => { window.__fixture.messageCase = "pending"; });
+  await page.locator(".message-content [role=alert]").getByRole("button", { name: "重试" }).click();
+  await page.waitForFunction(() => !!window.__fixture.releaseMessage);
+  await page.getByRole("tab", { name: "帖子回复", exact: true }).click();
+  await page.getByText("圈子回复测试", { exact: true }).waitFor();
+  await page.evaluate(() => { window.__fixture.releaseMessage(); });
+  await page.waitForFunction(() => !document.querySelector('.message-content [role=progressbar]'));
+  assert.equal(await page.locator('.message-reply[data-reply-id="9"]').count(), 1, "replyRequestRace: late news response cannot replace circle replies");
+  assert.equal(await page.locator('.message-reply[data-reply-id="100"]').count(), 0);
+
+  const before = await page.evaluate(() => window.__fixture.calls.filter(c => c.command === "message_read").length);
+  await page.getByRole("button", { name: "我的", exact: true }).click();
+  await page.locator(".account-shortcuts").getByRole("button", { name: "评论", exact: true }).click();
+  await page.locator(".account-row").first().waitFor();
+  await page.locator(".account-shortcuts").getByRole("button", { name: "帖子", exact: true }).click();
+  await page.locator(".account-content-heading h2").filter({ hasText: "我的帖子" }).waitFor();
+  await page.waitForFunction(() => !document.querySelector('.account-content [role=progressbar]'));
+  assert.equal(await page.evaluate(() => window.__fixture.calls.filter(c => c.command === "message_read").length), before, "ownContentUnread: viewing own comments and posts preserves incoming unread");
+  await page.evaluate(() => { window.__fixture.messageCase = "nested"; });
+  await page.getByRole("button", { name: "设置", exact: true }).last().click();
+  await page.locator(".settings-sections").getByRole("button", { name: "账号", exact: false }).click();
+  await page.getByRole("switch", { name: "只读模式", exact: true }).click();
+  await page.waitForFunction(() => window.__fixture.settings.readOnly);
+  await page.getByRole("button", { name: "消息", exact: true }).click();
+  await page.getByRole("tab", { name: "评论回复", exact: true }).click();
+  await page.locator('.message-reply[data-reply-id="100"]').waitFor();
+  await page.getByRole("tab", { name: "帖子回复", exact: true }).click();
+  await page.getByText("圈子回复测试", { exact: true }).waitFor();
+  await page.locator(".message-summary").click();
+  await page.getByText("通知测试正文", { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => window.__fixture.calls.filter(c => c.command === "message_read").length), before, "readonlyMessages: all categories and selected conversation preserve unread");
+  await page.getByRole("button", { name: "设置", exact: true }).last().click();
+  await page.locator(".settings-sections").getByRole("button", { name: "账号", exact: false }).click();
+  await page.getByRole("switch", { name: "只读模式", exact: true }).click();
+  await page.waitForFunction(() => !window.__fixture.settings.readOnly);
+  await page.evaluate(() => { delete window.__fixture.messageCase; });
+  await page.getByRole("button", { name: "消息", exact: true }).click();
+  return Object.fromEntries(["receivedReplyIdentity", "replyPagination", "messageLayout", "missingReply", "failedReplyRead", "replyRequestRace", "ownContentUnread", "readonlyMessages"].map(name => [name, "pass"]));
+}

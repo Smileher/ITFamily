@@ -55,13 +55,15 @@
 | --- | --- |
 | 会话、未读数 | chat.ithome.com 的 `/api/conversation/getconversations`、`/api/message/getnotreadcount`；列表含 anotherUserId、summary、lastTime、notReadMessageCount，计数为 totalCount |
 | 会话历史 | `/api/message/getmessages`；anotherUserId 是有符号整数，系统会话可能为负数，lastTime 为分页游标；实际空数组保留为空，不构造消息 |
-| 回复我的新闻评论 | cmt 的 `/apiv2/comment/getreplymecommentlist`；news/comment 对，使用 comment.id 分页 |
+| 回复我的新闻评论 | cmt 的 `/apiv2/comment/getreplymecommentlist`；外层 comment 是被回复的原评论，收到的回复位于 comment.children；使用收到的回复 ID 分页（2026-12-09 重新核验并纠正早期解析） |
 | 回复我的圈子评论 | qapi 的 `/api/comment/getreplymecomments`；current/list/pageSize/total，评论关联 contentId |
 | 圈子文字发帖 | `/api/content/postmicroblog`；id=0、contents、topicId、timeStamp、location、whoCanSee、bigImage。只使用真实列表中返回的话题，不伪造设备来源 |
 | 圈子回复 | `/api/comment/postcomment`；contentId 和 replyCommentId 分开，contents 为服务端内容结构 |
 | 圈子点赞、收藏 | `/api/content/vote`、`/api/comment/vote`（voteType=1/0）；`/api/content/star`、`/api/content/unstar`（query id）。仅隔离写测试，尚未向真实账号提交验证 |
 
 实时对比中，无参数、r=0、时间参数的新闻源返回相同最新新闻，未证明第三方拥有更快的独立新闻源。官方 CDN 自身的更新时间仍取决于服务端。
+
+2026-12-09 消息修复依据：使用已有登录会话，只读调用消息接口，仅输出字段类型、条目数及身份关系布尔值，不记录账号、评论正文或访问凭据。新闻回复首屏实际返回 10 个 news/comment 对，每个 comment.children 含 1 条收到的回复；原评论 ID 可重复，不能以原评论去重。对比末条原评论 ID 与末条收到回复 ID 两种 lessthanid 请求，前者在本次样本中跳过了 2 条回复，因此分页和去重都使用收到的回复 ID。圈子接口仍返回 current/list/pageSize/total，回复身份使用 id，原帖使用 contentId，维持现有读取协议。新闻回复为空或不可见时明确提示，不以自己的原评论充当收到的回复；打开“我的评论／我的帖子”不代表已阅读收到的回复，不再清除对应未读状态。截图中的投稿分类沿用项目已有官方投稿页面入口，本轮不新增投稿接口。
 
 HTTP 401、403、404、429、服务器异常和网络故障分别处理。只有网络或服务端暂时故障允许使用缓存；权限拒绝与内容移除不回退到旧内容。评论写入超时保留草稿，提示核对结果，不自动重发。
 

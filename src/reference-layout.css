@@ -1001,7 +1001,7 @@
   .app:has(.settings-page) .global-search, .app:has(.circle-page) .global-search, .app:has(.official-page) .global-search { flex: 0 1 560px; }
   .app:has(.official-page) .top-actions, .app:has(.settings-page) .top-actions, .app:has(.circle-page) .top-actions { margin-left: auto; }
 }
-.app .message-page { width: 100%; max-width: 900px; margin: 0 auto; padding: 18px clamp(14px, 3vw, 28px) 20px; }
+.app .message-page { width: 100%; max-width: 1500px; margin: 0 auto; padding: 18px clamp(14px, 3vw, 28px) 20px; }
 .app .message-page { height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .app .message-heading { display: flex; align-items: center; gap: 12px; padding-bottom: 8px; }
 .app .message-heading h1 { font-size: 24px; margin: 0; }
@@ -1033,6 +1033,41 @@
 .app .message-reply .fui-Button { max-width: 100%; height: auto; text-align: left; }
 .app .message-image { display: block; width: min(320px,100%); height: 210px; }
 .app .message-note { margin: 12px 0 0; }
+.app .message-layout { display: grid; grid-template-columns: minmax(250px, 30%) minmax(0, 1fr); gap: 24px; min-height: 0; flex: 1; }
+.app .message-sidebar, .app .message-content { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.app .message-sidebar { border-right: 1px solid var(--border); padding-right: 20px; }
+.app .message-page .message-tabs { position: static; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--paper); }
+.app .message-page .message-tabs > button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 2px; border: 0; border-radius: 6px; font-size: 13px; white-space: nowrap; }
+.app .message-tab-count { position: absolute; right: 2px; top: 0; padding: 0 4px; border-radius: 8px; background: var(--accent); color: white; font-size: 10px; line-height: 16px; }
+.app .message-page .message-tabs > button > svg { width: 24px; height: 24px; }
+.app .message-page .message-tabs > button[aria-selected=true] { background: var(--accent-soft); }
+.app .message-contributions { flex-shrink: 0; margin-block: 6px 12px; }
+.app .message-conversations { overflow-y: auto; min-height: 0; scrollbar-gutter: stable; }
+.app .message-conversations h2 { font-size: 15px; margin: 12px 0 6px; }
+.app .message-conversations .message-conversation { padding: 14px 4px; gap: 10px; }
+.app .message-conversation.is-selected { background: var(--accent-soft); border-radius: 6px; }
+.app .message-conversations .message-summary > strong { font-size: 14px; }
+.app .message-conversations .message-summary > span { font-size: 12px; }
+.app .message-conversations .message-date { font-size: 10px; white-space: nowrap; }
+.app .message-page .message-detail-heading { min-height: 56px; gap: 12px; }
+.app .message-detail-heading h2 { margin: 0; font-size: 22px; }
+.app .message-kind-label { color: var(--accent); font-size: 13px; }
+.app .message-reply-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.app .message-original { margin: 14px 0; padding: 14px 16px; background: var(--hover); border-radius: 8px; border: 0; }
+.app .message-original > .message-reply-heading { margin-top: 8px; }
+.app .message-original .comment-content { color: var(--muted); font-size: 15px; margin-bottom: 0; }
+.app .message-reply .message-source { display: block; width: 100%; justify-content: flex-start; margin-top: 8px; padding: 10px 12px; background: var(--hover); color: var(--muted); }
+@media (max-width: 800px) {
+  .app .message-layout { display: flex; flex-direction: column; gap: 10px; }
+  .app .message-sidebar { flex-shrink: 0; border: 0; padding: 0; }
+  .app .message-content { flex: 1; }
+  .app .message-page .message-tabs > button { flex-direction: row; justify-content: center; gap: 5px; padding: 8px 2px; font-size: 12px; }
+  .app .message-page .message-tabs > button > svg { width: 18px; height: 18px; }
+  .app .message-page .message-contributions { align-self: flex-end; margin: 0; font-size: 11px; min-height: 26px; }
+  .app .message-conversations { max-height: 35vh; }
+  .app .message-page.has-conversation .message-conversations,
+  .app .message-page:not([data-tab=conversations]) .message-conversations { display: none; }
+}
 .app .circle-post-actions { display: flex; gap: 12px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); margin: 22px 0 12px; padding: 8px 0; }
 .app .circle-heading > button + button { margin-left: 0; }
 .app .circle-post-actions [aria-pressed=true], .app .circle-counts [aria-pressed=true] { color: var(--accent); }

@@ -135,8 +135,8 @@ test("queued_click_reopens_notification_settings_and_live_click_routes_reply_cat
   await page.locator(".notification-overview").waitFor();
   assert.equal(await page.evaluate(() => window.__noticeFixture.target), null);
   await page.evaluate(() => { window.__noticeFixture.target = "messages:circle-replies"; window.__noticeFixture.emit("notification-open"); });
-  await page.getByRole("tab", { name: "圈子回复", exact: true }).waitFor();
-  assert.equal(await page.getByRole("tab", { name: "圈子回复", exact: true }).getAttribute("aria-selected"), "true");
+  await page.getByRole("tab", { name: "帖子回复", exact: true }).waitFor();
+  assert.equal(await page.getByRole("tab", { name: "帖子回复", exact: true }).getAttribute("aria-selected"), "true");
   await page.close();
 });
 

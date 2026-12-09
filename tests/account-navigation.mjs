@@ -117,19 +117,19 @@ export async function checkAccountNavigation(page) {
   assert.equal(await page.locator(".account-content-heading h2").innerText(), "我的评论", "accountShortcutReturn: account subpage survives");
 
   await page.getByRole("button", { name: "消息", exact: true }).click();
-  await page.getByRole("tab", { name: "新闻回复", exact: true }).click();
-  await page.locator(".message-reply").nth(2).getByRole("button").last().scrollIntoViewIfNeeded();
+  await page.getByRole("tab", { name: "评论回复", exact: true }).click();
+  await page.locator(".message-reply").nth(2).locator(".message-expand").scrollIntoViewIfNeeded();
   const messageScroll = await page.locator(".message-list").evaluate((element) => element.scrollTop);
-  await page.locator(".message-reply").nth(2).getByRole("button").last().click();
+  await page.locator(".message-reply").nth(2).locator(".message-expand").click();
   await page.locator('.reply-thread [data-comment-id="5"]').waitFor();
   await page.getByRole("button", { name: "关闭回帖详情", exact: true }).click();
-  assert.equal(await page.getByRole("tab", { name: "新闻回复", exact: true }).getAttribute("aria-selected"), "true", "messageCommentTargetsAndReturn: news-reply tab survives");
+  assert.equal(await page.getByRole("tab", { name: "评论回复", exact: true }).getAttribute("aria-selected"), "true", "messageCommentTargetsAndReturn: news-reply tab survives");
   assert.ok(Math.abs(await page.locator(".message-list").evaluate((element) => element.scrollTop) - messageScroll) <= 1, "messageCommentTargetsAndReturn: source message scroll survives");
-  await page.getByRole("tab", { name: "圈子回复", exact: true }).click();
-  await page.locator(".message-reply").first().getByRole("button").last().click();
+  await page.getByRole("tab", { name: "帖子回复", exact: true }).click();
+  await page.locator(".message-reply").first().locator(".message-expand").click();
   await page.locator('.reply-thread [data-circle-comment-id="9"]').waitFor();
   await page.getByRole("button", { name: "关闭回帖详情", exact: true }).click();
-  assert.equal(await page.getByRole("tab", { name: "圈子回复", exact: true }).getAttribute("aria-selected"), "true");
+  assert.equal(await page.getByRole("tab", { name: "帖子回复", exact: true }).getAttribute("aria-selected"), "true");
 
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("ithome-user", { detail: { id: 3, name: "公开主页测试账号" } })));
   await page.locator(".profile-dialog .profile-comment-link").click();

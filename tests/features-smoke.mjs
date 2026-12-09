@@ -8,6 +8,7 @@ import { checkCommentFixes } from "./comment-fixes.mjs";
 import { checkAboutUpdates } from "./about-updates.mjs";
 import { checkThemeUI } from "./theme-ui.mjs";
 import { checkDiagnostics } from "./diagnostics-ui.mjs";
+import { checkMessageCenter } from "./message-center.mjs";
 
 const base = process.env.ITHOME_TEST_URL || "http://127.0.0.1:5173";
 const browser = await chromium.launch({ headless: true, channel: "msedge" });
@@ -247,10 +248,18 @@ try {
           if (command === "open_external") { state.calls.push({ command, ...args }); return; }
           if (command === "check_for_updates") { state.calls.push({ command, ...args }); return { mode: sessionStorage.getItem("fixture-channel") === "store" ? "store" : "portable", available: false, version: "test", url: "", canInstall: false }; }
           if (command === "message_data") {
+            state.calls.push({ command, ...args });
             if (args.kind === "unread") return { totalCount: 3 };
             if (args.kind === "conversations") return [{ id: 1, anotherUserId: -1, summary: "系统消息测试摘要", lastTime: "2026-11-24T12:00:00", notReadMessageCount: 1, anotherUserBaseInfoModel: { id: -1, userNick: "通知测试" } }];
             if (args.kind === "conversation") return Array.from({length:21},(_,i)=>({ messageId: i+2, fromUserId: -1, contentType: 2, systemNotifyElements: [{ type: 0, content: i ? `通知测试正文 ${i}` : "通知测试正文" }], createTime: "2026-11-24T12:00:00" }));
-            if (args.kind === "news-replies") return Array.from({length:21},(_,i)=>({ comment: i===1 ? null : comment(i===0 ? 0 : i+3, 1), news: { id: 1000, title: "界面回归测试文章" } }));
+            if (args.kind === "news-replies") {
+              if (state.messageCase === "error") throw new Error("模拟回复读取失败");
+              if (state.messageCase === "pending") await new Promise((resolve) => { state.releaseMessage = resolve; });
+              const row = (id) => ({ comment: { ...comment(8000, 1), elements: [{ type: 0, content: "合成原评论" }], children: [{ ...comment(id, 3), elements: [{ type: 0, content: `合成收到回复${id}` }] }] }, news: { id: 1000, title: "界面回归测试文章" } });
+              if (state.messageCase === "missing") return [{ ...row(100), comment: { ...comment(8000, 1), children: [] } }, { comment: null, news: { id: 1000 } }];
+              if (state.messageCase) return args.cursor ? [row(91), row(90), row(89)] : Array.from({ length: 10 }, (_, i) => row(100 - i));
+              return Array.from({length:21},(_,i)=> i === 1 ? { comment: null, news: { id: 1000 } } : row(i===0 ? 0 : i+3));
+            }
             return { current: 1, total: 1, pageSize: 20, list: [{ id: 9, contentId: 77, user: { id: 1, userNick: "测试圈子回复" }, contents: [{ type: 0, content: "圈子回复测试" }], createTime: "2026-11-24T12:00:00" }] };
           }
           if (command === "get_circle") {
@@ -495,7 +504,7 @@ try {
   await fixture.getByRole("button", { name: "我的草稿", exact: true }).click();
   await fixture.getByText("测试草稿", { exact: true }).waitFor();
   await fixture.getByRole("button", { name: "消息", exact: true }).click();
-  await fixture.getByText("未读 3", { exact: true }).waitFor();
+  await fixture.getByText("会话未读 3", { exact: true }).waitFor();
   await fixture.locator(".message-summary").click();
   await fixture.getByText("通知测试正文", { exact: true }).waitFor();
   const detailHeader = await fixture.locator(".message-detail-heading").boundingBox();
@@ -503,15 +512,16 @@ try {
   await fixture.locator(".message-list").evaluate((element) => { element.scrollTop = 900; });
   assert.equal((await fixture.locator(".message-detail-heading").boundingBox()).y, detailHeader.y);
   assert.equal((await fixture.locator(".message-tabs").boundingBox()).y, tabsBefore.y);
-  await fixture.getByRole("tab", { name: "新闻回复", exact: true }).click();
+  await fixture.getByRole("tab", { name: "评论回复", exact: true }).click();
   await fixture.locator(".message-reply").first().waitFor();
-  await fixture.getByRole("tab", { name: "圈子回复", exact: true }).click();
+  await fixture.getByRole("tab", { name: "帖子回复", exact: true }).click();
   await fixture.getByText("圈子回复测试", { exact: true }).waitFor();
   await fixture.screenshot({ path: "test-results/messages-fixture.png" });
   await fixture.setViewportSize({ width: 375, height: 860 });
   assert.equal(await fixture.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
   await fixture.screenshot({ path: "test-results/messages-mobile-fixture.png" });
   await fixture.setViewportSize({ width: 1280, height: 860 });
+  const messageChecks = await checkMessageCenter(fixture);
   await fixture.getByRole("button", { name: "圈子", exact: true }).click();
   await fixture.locator(".circle-topics").waitFor();
   assert.equal(await fixture.locator(".circle-topics button").count(), 10,
@@ -722,6 +732,7 @@ try {
   const aboutUpdates = await checkAboutUpdates(fixture);
   const diagnosticsChecks = await checkDiagnostics(fixture);
   report.fixtures = {
+    ...messageChecks,
     ...diagnosticsChecks,
     ...aboutUpdates,
     ...themeChecks,
