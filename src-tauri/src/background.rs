@@ -12,6 +12,7 @@ pub struct BackgroundState {
 #[derive(Default)]
 struct WindowState {
     destroying: bool,
+    opening: bool,
     reopen: bool,
     target: Option<String>,
 }
@@ -45,16 +46,24 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
 
 // Notification targets stay in Rust until the rebuilt page has registered its listener.
 pub fn show_main(app: &AppHandle, target: Option<String>) {
-    if let Some(target) = target {
-        match app.state::<BackgroundState>().windows.lock() {
-            Ok(mut windows) => windows.target = Some(target),
+    {
+        let state = app.state::<BackgroundState>();
+        let mut windows = match state.windows.lock() {
+            Ok(windows) => windows,
             Err(error) => { eprintln!("无法保存通知跳转：{error}"); return; }
-        }
+        };
+        if let Some(target) = target { windows.target = Some(target); }
+        if windows.destroying { windows.reopen = true; return; }
+        if windows.opening { return; }
+        windows.opening = true;
     }
     let handle = app.clone();
-    if let Err(error) = app.run_on_main_thread(move || {
+    // WebView2 creation waits for the UI event loop; never block that loop while rebuilding.
+    // Serialize notification, tray and single-instance requests before scheduling the worker.
+    tauri::async_runtime::spawn_blocking(move || {
         if let Err(error) = ensure_main(&handle) { eprintln!("无法打开客户端：{}", error.message); }
-    }) { eprintln!("无法调度窗口：{error}"); }
+        if let Ok(mut windows) = handle.state::<BackgroundState>().windows.lock() { windows.opening = false; }
+    });
 }
 
 fn ensure_main(app: &AppHandle) -> Result<()> {

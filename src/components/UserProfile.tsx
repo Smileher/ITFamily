@@ -78,8 +78,10 @@ export default function UserProfile({ id, name, own = false, onArticle, onPost, 
       <div className="comment-meta"><time>{displayDate(row.date)}</time>{row.tail && <DeviceSource value={row.tail} />}</div>
       {row.text && <div className="comment-content"><CommentText value={row.text} /></div>}
       {row.image && <CachedImage src={row.image} alt="帖子图片" className="profile-entry-image" />}
-      {row.commentId && <Button className="profile-comment-link" appearance="subtle" size="small" onClick={() => row.newsId ? onArticle(row.newsId, row.commentId) : row.postId && onPost(row.postId, row.commentId)}>查看此评论</Button>}
-      <button className="profile-source" disabled={!row.newsId && !row.postId} onClick={() => row.newsId ? onArticle(row.newsId, row.commentId) : row.postId && onPost(row.postId, row.commentId)}><span>{row.newsId ? "原文" : "帖子"}</span>{row.title || "查看原帖"}<span>›</span></button>
+      <div className="profile-entry-actions">
+        {row.commentId && <Button className="profile-comment-link" appearance="subtle" size="small" onClick={() => row.newsId ? onArticle(row.newsId, row.commentId) : row.postId && onPost(row.postId, row.commentId)}>展开回帖</Button>}
+        <Button appearance="subtle" size="small" disabled={!row.newsId && !row.postId} onClick={() => row.newsId ? onArticle(row.newsId) : row.postId && onPost(row.postId)}>{row.newsId ? "打开原文" : "打开原帖"}</Button>
+      </div>
     </article>)}
     {loading && <Spinner size="small" label="正在读取个人主页" />}
     {!loading && !rows.length && !error && <div className="empty-inline">暂时没有公开内容</div>}

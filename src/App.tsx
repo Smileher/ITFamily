@@ -70,6 +70,8 @@ import CircleView from "./components/CircleView";
 import AccountCenter from "./components/AccountCenter";
 import MessageCenter from "./components/MessageCenter";
 import UserProfile from "./components/UserProfile";
+import ReplyDetails from "./components/ReplyDetails";
+import type { ReplyTarget } from "./components/ReplyDetails";
 import { avatarUrl } from "./account-domain";
 import type { AccountTab } from "./account-domain";
 import appLogo from "./assets/app.svg";
@@ -118,6 +120,12 @@ export default function App() {
   const [circleTarget, setCircleTarget] = useState(0);
   const [sourceReading, setSourceReading] = useState<{ kind: "news" | "post"; id: number; comment?: number; label: string } | null>(null);
   const [targetComment, setTargetComment] = useState<number>();
+  const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
+  const replyFlush = useRef<() => Promise<void>>(async () => {});
+  const registerReplyFlush = useCallback((value: () => Promise<void>) => { replyFlush.current = value; }, []);
+  const closeReply = useCallback(async () => {
+    try { await replyFlush.current(); setReplyTarget(null); return true; } catch (error) { setError(errorText(error)); return false; }
+  }, []);
   const readingOrigins = useRef<{ article: Cached<Article> | null; selected: number | null; scrolls: [Element, number][]; flush: () => Promise<void>; source: typeof sourceReading; comment?: number }[]>([]);
   const sourceGeneration = useRef(0);
   const [blockedIds, setBlockedIds] = useState(new Set<number>());
@@ -160,6 +168,7 @@ export default function App() {
   const [image, setImage] = useState<{
     source: string;
     display: string;
+    sources: string[];
   } | null>(null);
   const [imageLoading, setImageLoading] = useState(false);
   const [imageError, setImageError] = useState(false);
@@ -181,6 +190,15 @@ export default function App() {
   const settingsQueue = useRef<Promise<unknown>>(Promise.resolve());
   const settingsGeneration = useRef(0);
   const articleScroll = useRef<HTMLDivElement>(null);
+  const feedScroll = useRef<HTMLDivElement>(null);
+  const savedNewsFeed = useRef<{ channel: string; items: NewsItem[]; query: string; more: boolean; top: number } | null>(null);
+  const feedRestore = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (view === "news" && feedScroll.current && items.length && feedRestore.current !== null) {
+      feedScroll.current.scrollTop = feedRestore.current;
+      feedRestore.current = null;
+    }
+  }, [view, items]);
   const positions = useRef(new Map<string, { top: number; comment?: string; offset?: number }>());
   const restoringArticle = useRef(false);
   const [readingReady, setReadingReady] = useState(0);
@@ -258,12 +276,13 @@ export default function App() {
     setImageLoading(false);
     setImageError(false);
   }, []);
-  const showImage = useCallback((source: string, display = source) => {
+  const showImage = useCallback((source: string, display = source, gallery: string[] = [source]) => {
     const token = ++imageGeneration.current;
     releaseDisplayImage(viewerImage.current);
     viewerImage.current = "";
     const normalized = source.startsWith("//") ? `https:${source}` : source;
-    setImage({ source: normalized, display });
+    const sources = [...new Set(gallery.map((url) => url.startsWith("//") ? `https:${url}` : url))];
+    setImage({ source: normalized, display, sources: sources.includes(normalized) ? sources : [normalized] });
     setImageLoading(display === normalized);
     setImageError(false);
     {
@@ -276,7 +295,7 @@ export default function App() {
           viewerImage.current = value;
           setImage((current) =>
             token === imageGeneration.current && current?.source === normalized
-              ? { source: normalized, display: value }
+              ? { ...current, display: value }
               : current,
           );
         })
@@ -300,11 +319,20 @@ export default function App() {
   useEffect(() => {
     const handler = (event: Event) => {
       const detail = (event as CustomEvent<{ id: number; name: string }>).detail;
-      if (Number.isSafeInteger(detail.id) && detail.id > 0) setUserTarget(detail);
+      if (Number.isSafeInteger(detail.id) && detail.id > 0) {
+        void (async () => {
+          if (!await closeReply()) return;
+          if (replyTarget) {
+            // Keep the originating profile and reply available when visiting another family member.
+            await openSource(replyTarget.kind, replyTarget.id, replyTarget.comment, false);
+            setUserTargets((current) => { const next = [...current]; next[sourceDepth + 1] = detail; return next; });
+          } else setUserTarget(detail);
+        })();
+      }
     };
     window.addEventListener("ithome-user", handler);
     return () => window.removeEventListener("ithome-user", handler);
-  }, [sourceDepth]);
+  }, [sourceDepth, replyTarget]);
   useEffect(() => {
     let live = true;
     setOfficialFavoriteIds(new Set());
@@ -451,6 +479,7 @@ export default function App() {
         if (closing.current) return;
         closing.current = true;
         try {
+          await replyFlush.current();
           await flush.current();
           await settingsQueue.current;
           await backend.closeMain();
@@ -516,10 +545,15 @@ export default function App() {
       if (token === articleGeneration.current) setArticleLoading(false);
     }
   }
-  async function openSource(kind: "news" | "post", id: number, comment?: number) {
+  async function openSource(kind: "news" | "post", id: number, comment?: number, expandReply = true) {
     const token = ++sourceGeneration.current;
     try {
       await flush.current();
+      if (comment && expandReply) {
+        await replyFlush.current();
+        setReplyTarget({ kind, id, comment });
+        return;
+      }
       const roots = [articleScroll.current, document.querySelector('.profile-dialog[data-active="true"]')].filter((root): root is HTMLElement => !!root);
       const elements = roots.flatMap((root) => [root, ...Array.from(root.querySelectorAll(".account-page, .account-content, .profile-stream, .message-list, .circle-reading, .fui-DialogContent"))]).filter((element) => element.scrollTop > 0);
       // Each profile-to-source visit retains its own dialog, list and reading position.
@@ -619,9 +653,15 @@ export default function App() {
   useEffect(() => {
     if (!ready) return;
     if (["news", "history", "deals"].includes(view)) {
-      setItems([]);
-      setQuery("");
-      void loadFeed();
+      const saved = view === "news" && savedNewsFeed.current?.channel === channel ? savedNewsFeed.current : null;
+      if (saved) {
+        feedRestore.current = saved.top;
+        setItems([...saved.items]); setQuery(saved.query); setMore(saved.more); setLoading(false);
+      } else {
+        setItems([]);
+        setQuery("");
+        void loadFeed();
+      }
     } else {
       feedGeneration.current += 1;
       feedPending.current = false;
@@ -635,6 +675,9 @@ export default function App() {
     if (next === "settings") setSettingsStartPage(undefined);
     try {
       await flush.current();
+      if (view === "news" && next !== "news" && items.length) {
+        savedNewsFeed.current = { channel, items, query, more, top: feedScroll.current?.scrollTop || 0 };
+      }
       setSourceReading(null);
       setTargetComment(undefined);
       readingOrigins.current = [];
@@ -1010,7 +1053,7 @@ export default function App() {
                     ? "IT之家首页公开推荐的好物与优惠"
                     : "与你一起，发现科技新鲜事"}
             </div>
-            <div className="feed-scroll" onScroll={({ currentTarget }) => {
+            <div className="feed-scroll" ref={feedScroll} onScroll={({ currentTarget }) => {
               if (!canLoadMore || loading || error) return;
               const { scrollHeight, clientHeight, scrollTop } = currentTarget;
               if (scrollHeight - clientHeight - scrollTop <= 2) void loadFeed(true);
@@ -1156,6 +1199,8 @@ export default function App() {
             </div>
           ) : article ? (
             <>
+              <div className="article-return"><Button className="back-to-list" appearance="subtle" icon={<ArrowLeftRegular />}
+                onClick={() => sourceReading ? void returnToSource() : void flush.current().then(() => { setSelected(null); selectedRef.current = null; setArticle(null); setFocused(false); }).catch((e) => setError(errorText(e)))}>{sourceReading ? `返回${sourceReading.label}` : "返回列表"}</Button></div>
               <article className="reader">
                 <div className="article-kicker">
                   {article.data.source || "IT之家"} · 科技资讯
@@ -1188,8 +1233,6 @@ export default function App() {
                   <Button appearance="subtle" icon={focused ? <PanelLeftExpandRegular /> : <PanelLeftContractRegular />}
                     aria-pressed={focused} onClick={() => setFocused(!focused)} />
                 </Tooltip>
-                <Button className={`back-to-list${sourceReading ? " source-back" : ""}`} appearance="subtle" icon={<ArrowLeftRegular />}
-                  onClick={() => sourceReading ? void returnToSource() : void flush.current().then(() => { setSelected(null); selectedRef.current = null; setArticle(null); setFocused(false); }).catch((e) => setError(errorText(e)))}>{sourceReading ? `返回${sourceReading.label}` : "返回列表"}</Button>
                 <span className="toolbar-spacer" />
                 <Tooltip content={selectedFavorite ? "取消收藏" : "收藏"} relationship="label">
                   <Button appearance="subtle" icon={selectedFavorite ? <StarFilled /> : <StarRegular />}
@@ -1337,7 +1380,7 @@ export default function App() {
           </DialogBody>
         </DialogSurface>
       </Dialog>
-      {userTargets.map((target, depth) => target && <Dialog key={depth} open modalType={depth === sourceDepth ? "modal" : "non-modal"} onOpenChange={(_, data) => { if (!data.open && depth === sourceDepth) setUserTarget(null); }}>
+      {userTargets.map((target, depth) => target && <Dialog key={depth} open modalType={depth === sourceDepth && !replyTarget ? "modal" : "non-modal"} onOpenChange={(_, data) => { if (!data.open && depth === sourceDepth) setUserTarget(null); }}>
         <DialogSurface className="profile-dialog" data-active={depth === sourceDepth} style={depth !== sourceDepth ? { display: "none" } : undefined}><DialogBody>
           <DialogTitle action={<Button appearance="subtle" icon={<DismissRegular />} aria-label="关闭个人主页" onClick={() => setUserTarget(null)} />}>个人主页</DialogTitle>
           <DialogContent>{blockedIds.has(target.id) ? <p role="status">{target.name}已在你的黑名单中，可在“我的 → 黑名单”中管理。</p> : <UserProfile key={target.id} id={target.id} name={target.name} own={target.id === profile.id}
@@ -1345,6 +1388,11 @@ export default function App() {
             onPost={(id, comment) => void openSource("post", id, comment)} />}</DialogContent>
         </DialogBody></DialogSurface>
       </Dialog>)}
+      {replyTarget && <Dialog open onOpenChange={(_, data) => { if (!data.open) void closeReply(); }}>
+        <ReplyDetails key={`${replyTarget.kind}:${replyTarget.id}:${replyTarget.comment}`} target={replyTarget} profile={profile} blockedIds={blockedIds} readOnly={settings.readOnly}
+          onImage={showImage} onLogin={openLogin} onError={showError} registerFlush={registerReplyFlush} onClose={() => void closeReply()}
+          onOriginal={() => { void replyFlush.current().then(() => { setReplyTarget(null); void openSource(replyTarget.kind, replyTarget.id); }).catch((error) => setError(errorText(error))); }} />
+      </Dialog>}
       {image && <Dialog
         open
         onOpenChange={(_, data) => {
@@ -1352,6 +1400,8 @@ export default function App() {
         }}
       >
         <ImageViewer key={image.source} src={image.display} loading={imageLoading} error={imageError}
+          index={image.sources.indexOf(image.source)} count={image.sources.length}
+          onNavigate={(index) => showImage(image.sources[index], undefined, image.sources)}
           onLoad={() => setImageError(false)} onError={() => setImageError(true)} onClose={closeImage}
           onSave={() => {
             void backend.saveImage(image.source).then((saved) => {

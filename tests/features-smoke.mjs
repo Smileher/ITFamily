@@ -263,7 +263,7 @@ try {
             ], pictures: [{ src: "https://qimg.ithome.com/newfiles/circle-render.png", alt: "账号 小尾巴设置" }], support: 2, voteStatus: 0, starStatus: 0, commentCount: 1, createTime: "2026-11-24T12:00:00" };
             if (args.kind === "floor") {
               state.calls.push({ command, ...args });
-              if (state.commentFixFixtures) return { data: { comment: { ...post, id: 900, replyComments: [{ ...post, id: 901 }] } } };
+              if (state.commentFixFixtures) return { data: { comment: { ...post, id: 900, contents: [{ type: 0, content: "同文不同 ID[微笑]" }], replyComments: [{ ...post, id: 901 }] } } };
               if (state.targetMode === "error") throw new Error("模拟回帖接口失败");
               return { data: { comment: { ...post, id: 78, replyComments: state.targetMode === "deleted" ? [] : [{ ...post, id: args.id, user: { id: state.targetMode === "blocked" ? 2 : 1, userNick: "定位的回帖作者" }, contents: [{ type: 0, content: "精确回帖定位测试" }] }] } }, stale: false, savedAt: Date.now() / 1000 };
             }

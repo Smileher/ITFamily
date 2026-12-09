@@ -1225,6 +1225,35 @@
 .app .source-reading .article-toolbar .source-back { display: inline-flex !important; }
 .located-comment { scroll-margin-top: 16px; margin: 20px 0; padding: 0 16px; border-left: 3px solid var(--accent); border-radius: 6px; background: var(--accent-soft); }
 .located-comment > .comment-section-title { color: var(--accent); }
+
+.app .article-return { position: sticky; top: 0; z-index: 3; flex-shrink: 0; padding: 4px 14px; min-height: 44px; background: var(--canvas); border-bottom: 1px solid var(--border); }
+.app .article-return .back-to-list { display: inline-flex !important; }
+.image-navigation { position: absolute; inset: auto 12px 12px; display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
+.image-navigation > * { pointer-events: auto; }
+.image-navigation output { padding: 3px 12px; border-radius: 16px; color: white; background: #0009; }
+.profile-entry-actions { display: flex; gap: 12px; margin-top: 12px; }
+.reply-details-dialog { width: min(1000px, calc(100vw - 32px)) !important; max-width: 1000px !important; }
+.reply-details-dialog .fui-DialogContent { max-height: 75vh; overflow-y: auto; }
+.reply-details-dialog .comments { margin: 0; padding-top: 8px; border: 0; }
+.reply-original { margin: 8px 0 20px; }
+.reply-thread .is-target-reply > .comment-row, .reply-thread .circle-reply.is-target-reply { background: var(--accent-soft); border-radius: 8px; }
+.reply-thread .circle-comment { padding: 12px 0; }
+.reply-thread .circle-copy { margin-top: 12px; }
+.reply-details-dialog .comment-thread { display: block; padding: 18px 0; border: 0; }
+.reply-details-dialog .comment-row { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; }
+.reply-details-dialog .comment-identity { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.reply-details-dialog .comment-replies { margin: 14px 0 0 52px; padding: 0 12px; background: var(--hover); border-radius: 8px; }
+.reply-details-dialog .comment-thread.nested, .reply-details-dialog .comment-reply-children { display: contents; }
+.reply-details-dialog .comment-replies .comment-row { grid-template-columns: 32px minmax(0, 1fr); padding: 14px 0; }
+.reply-details-dialog .comment-content { overflow-wrap: anywhere; }
+.reply-details-dialog .comment-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.reply-details-dialog .comment-actions button { min-width: 0; padding-inline: 5px; }
+.reply-details-dialog .comment-image { display: inline-block; max-width: 100%; }
+@media (max-width:600px) {
+  .reply-details-dialog { width: calc(100vw - 18px) !important; padding: 16px !important; }
+  .reply-details-dialog .comment-replies { margin-left: 0; }
+  .reply-details-dialog .circle-reply { margin-left: 12px; }
+}
 .profile-comment-link { margin-top: 10px; color: var(--accent) !important; }
 
 /* The profile is the account home's first surface; functions remain simple rows. */

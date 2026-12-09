@@ -70,6 +70,7 @@ function CircleReply({
   readOnly,
   onTopic,
   excludedId,
+  focusedId,
 }: {
   post: CirclePost;
   contentId: number;
@@ -79,8 +80,9 @@ function CircleReply({
   onVote: (post: CirclePost) => void;
   actionBusy: boolean;
   readOnly: boolean;
-  onTopic: (topic: CircleTopic) => void;
+  onTopic?: (topic: CircleTopic) => void;
   excludedId?: number;
+  focusedId?: number;
 }) {
   const [replies, setReplies] = useState(post.replyComments || []);
   const [busy, setBusy] = useState(false);
@@ -105,7 +107,7 @@ function CircleReply({
     }
   }
   return (
-    <div className="circle-comment" data-circle-comment-id={post.id}>
+    <div className={`circle-comment${focusedId === post.id ? " is-target-reply" : ""}`} data-circle-comment-id={post.id}>
       <Identity post={post} />
       {post.replyUser && (
         <div className="reply-to">回复 <button type="button" className="reply-user" aria-label={`查看${post.replyUser.userNick}的个人主页`}
@@ -123,7 +125,7 @@ function CircleReply({
       {replies
         .filter((reply) => reply.id !== excludedId && !blockedIds.has(reply.user?.id))
         .map((reply) => (
-          <div className="circle-reply" key={reply.id} data-circle-comment-id={reply.id}>
+          <div className={`circle-reply${focusedId === reply.id ? " is-target-reply" : ""}`} key={reply.id} data-circle-comment-id={reply.id}>
             <Identity post={reply} />
             {reply.replyUser && <div className="reply-to">回复 <button type="button" className="reply-user" aria-label={`查看${reply.replyUser.userNick}的个人主页`}
               onClick={() => {
@@ -161,6 +163,8 @@ export default function CircleView({
   onLogin,
   registerFlush,
   initialComment,
+  threadOnly = false,
+  onOriginal,
 }: {
   onImage: (source: string, display?: string) => void;
   initialId?: number;
@@ -170,6 +174,8 @@ export default function CircleView({
   onLogin: () => void;
   registerFlush: (flush: () => Promise<void>) => void;
   initialComment?: number;
+  threadOnly?: boolean;
+  onOriginal?: () => void;
 }) {
   const [target, setTarget] = useState<CirclePost | null>(null);
   const [targetError, setTargetError] = useState("");
@@ -192,6 +198,7 @@ export default function CircleView({
   const [sort, setSort] = useState(0);
   const [loading, setLoading] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [detailRetry, setDetailRetry] = useState(0);
   const [commentsLoading, setCommentsLoading] = useState(false);
   const [error, setError] = useState("");
   const [commentError, setCommentError] = useState("");
@@ -330,6 +337,7 @@ export default function CircleView({
     };
   }, []);
   useEffect(() => {
+    if (threadOnly) return;
     setPosts([]);
     setSelected(null);
     setComments([]);
@@ -350,6 +358,7 @@ export default function CircleView({
     if (!initialId) return;
     const token = ++detailGeneration.current;
     setDetailLoading(true);
+    setError("");
     void backend
       .circle<CirclePost>("detail", initialId)
       .then((value) => {
@@ -364,7 +373,7 @@ export default function CircleView({
       .finally(() => {
         if (token === detailGeneration.current) setDetailLoading(false);
       });
-  }, [initialId]);
+  }, [initialId, detailRetry]);
   async function open(post: CirclePost) {
     const token = ++detailGeneration.current;
     setSort(readingPositions.get(`${profile.id}:${post.id}`)?.sort ?? sort);
@@ -416,7 +425,7 @@ export default function CircleView({
   }
   useEffect(() => {
     setComments([]);
-    if (selected) void loadComments();
+    if (selected && !threadOnly) void loadComments();
     return () => {
       commentGeneration.current += 1;
     };
@@ -434,14 +443,14 @@ export default function CircleView({
         if (comment.id === initialComment) { found = comment; break; }
         pending.push(...(comment.replyComments || []));
       }
-      if (found) setTarget(found);
+      if (found) setTarget(threadOnly ? value.data.comment || value.data : found);
       else setTargetError("这条回帖已删除、不可见或已被屏蔽。");
     }).catch((e) => { if (live) setTargetError(`定位回帖失败：${errorText(e)}`); })
       .finally(() => { if (live) setTargetLoading(false); });
     return () => { live = false; };
-  }, [selected?.id, initialId, initialComment, blockedIds, targetRetry]);
+  }, [selected?.id, initialId, initialComment, blockedIds, targetRetry, threadOnly]);
   useEffect(() => {
-    if (!initialComment || selected?.id !== initialId || targetLoading) return;
+    if (threadOnly || !initialComment || selected?.id !== initialId || targetLoading) return;
     const frame = requestAnimationFrame(() => targetSection.current?.scrollIntoView({ block: "start" }));
     return () => cancelAnimationFrame(frame);
   }, [initialComment, initialId, selected?.id, targetLoading, target, targetError]);
@@ -462,6 +471,16 @@ export default function CircleView({
   for (const [index, post] of posts.entries()) {
     if (!blockedIds.has(post.user?.id)) columns[index % columns.length].push(post);
   }
+
+  if (threadOnly) return <section className="reply-thread" aria-label="回帖内容">
+    {onOriginal && <button className="profile-source reply-original" onClick={onOriginal}><span>查看原帖：</span>{selected?.title || "打开完整帖子"}<span>›</span></button>}
+    {(detailLoading || targetLoading) && <Spinner size="small" label="正在读取回帖" />}
+    {(error || targetError) && <div className="inline-error" role="alert">{error || targetError}<Button size="small" onClick={() => { if (!selected) setDetailRetry((value) => value + 1); else setTargetRetry((value) => value + 1); }}>重试定位</Button></div>}
+    {selected && target && <CircleReply key={target.id} post={target} contentId={selected.id} onImage={onImage} blockedIds={blockedIds}
+      focusedId={initialComment} onReply={startCompose} onVote={(post) => void interact("vote-comment", post)} actionBusy={actionBusy} readOnly={readOnly} />}
+    {compose && <CircleComposer key={`${profile.id}:${compose.id}:${compose.reply}`} {...compose} account={profile.id} readOnly={readOnly} topics={[]} initialTopic={0}
+      registerFlush={registerFlush} onClose={() => setCompose(null)} onSent={() => setTargetRetry((value) => value + 1)} />}
+  </section>;
 
   return (
     <section className="circle-page" aria-label="圈子">

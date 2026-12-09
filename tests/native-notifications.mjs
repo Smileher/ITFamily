@@ -85,13 +85,18 @@ test("native_background_releases_webview_delivers_delayed_test_and_restores_wind
     report.checks.push("window destroyed; Rust remains alive without WebView");
     // Leave Rust alone for a full polling interval. No frontend IPC can wake the worker.
     await delay(120000);
-    const second = spawn(executable, [], { windowsHide: true, stdio: "ignore", env });
-    await new Promise((resolve, reject) => { second.once("exit", (code) => code === 0 ? resolve() : reject(new Error(`second instance exited ${code}`))); });
+    const reopeners = Array.from({ length: 3 }, () => spawn(executable, [], { windowsHide: true, stdio: "ignore", env }));
+    await Promise.all(reopeners.map((process) => new Promise((resolve, reject) => {
+      process.once("error", reject);
+      process.once("exit", (code) => code === 0 ? resolve() : reject(new Error(`second instance exited ${code}`)));
+    })));
     page = await connect();
+    assert.deepEqual(await call(page, "plugin:window|get_all_windows"), ["main"], "Concurrent activations must create exactly one native window");
+    assert.equal(browser.contexts().flatMap((context) => context.pages()).length, 1, "The restored window has exactly one responsive WebView");
     const status = await call(page, "notice_status");
     assert.ok(status.checkedAt > initial.checkedAt + 100, "Rust must poll while no WebView exists");
     assert.match(status.testResult, /测试通知已交给系统/);
-    report.checks.push("background poll and delayed notification complete; second launch recreates window");
+    report.checks.push("background poll and delayed notification complete; three concurrent launches restore one responsive native window and WebView");
     const saved = (await call(page, "bootstrap")).settings;
     await call(page, "save_settings", { settings: { ...saved, backgroundNotifications: false } });
     const exited = new Promise((resolve) => child.once("exit", resolve));

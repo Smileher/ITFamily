@@ -78,21 +78,24 @@ function Thread({
   readOnly = false,
   blockedIds,
   excludedId,
+  focusedId,
 }: {
   comment: OfficialComment;
   article: Article;
   depth?: number;
   onReply: (c: OfficialComment) => void;
   onError: (s: string) => void;
-  onImage: (sourceUrl: string, displayUrl?: string) => void;
+  onImage: (sourceUrl: string, displayUrl?: string, gallery?: string[]) => void;
   onLogin: () => void;
   loggedIn: boolean;
   readOnly?: boolean;
   blockedIds: Set<number>;
   excludedId?: number;
+  focusedId?: number;
 }) {
   const [children, setChildren] = useState(comment.children || []);
-  const [expanded, setExpanded] = useState(false);
+  const gallery = [...(comment.elements?.filter((element) => element.type === 1 && element.src).map((element) => element.src!) || []), ...(comment.pictures || []).filter((picture) => picture.src && !comment.elements?.some((element) => element.src === picture.src)).map((picture) => picture.originSrc || picture.src)];
+  const [expanded, setExpanded] = useState(!!focusedId);
   const [loading, setLoading] = useState(false);
   const [vote, setVote] = useState({ support: comment.support || 0, against: comment.against || 0, type: comment.voteStatus || 0 });
   const voting = useRef(false);
@@ -107,7 +110,7 @@ function Thread({
   useEffect(() => {
     setVote({ support: comment.support || 0, against: comment.against || 0, type: comment.voteStatus || 0 });
     setChildren(comment.children || []);
-    setExpanded(false);
+    setExpanded(!!focusedId);
   }, [comment]);
   async function expand() {
     setLoading(true);
@@ -148,7 +151,7 @@ function Thread({
     }
   }
   return (
-    <div className={`comment-thread ${depth ? "nested" : ""}`} data-comment-id={comment.id}>
+    <div className={`comment-thread ${depth ? "nested" : ""}${focusedId === comment.id ? " is-target-reply" : ""}`} data-comment-id={comment.id}>
       <div className="comment-row">
       <div className="comment-identity">
       <UserAvatar
@@ -199,6 +202,7 @@ function Thread({
                       ? `https:${element.src}`
                       : element.src!,
                     displayUrl,
+                    gallery,
                   )
                 }
               />
@@ -215,7 +219,7 @@ function Thread({
             src={picture.src}
             alt="评论图片"
             className="comment-image"
-            onClick={(display) => onImage(picture.originSrc || picture.src, display)}
+            onClick={(display) => onImage(picture.originSrc || picture.src, display, gallery)}
           />
         ))}
         {comment.aiHint && <div className="muted tiny">{comment.aiHint}</div>}
@@ -262,6 +266,7 @@ function Thread({
               readOnly={readOnly}
               blockedIds={blockedIds}
               excludedId={excludedId}
+              focusedId={focusedId}
             />
           ))}
         {(comment.expandCount! > children.length ||
@@ -297,13 +302,14 @@ export default function Comments({
   onCountChange,
   onReadingReady,
   targetId,
+  threadOnly = false,
 }: {
   article: Article;
   profile: Profile;
   refreshKey: number;
   onLogin: () => void;
   onError: (s: string) => void;
-  onImage: (sourceUrl: string, displayUrl?: string) => void;
+  onImage: (sourceUrl: string, displayUrl?: string, gallery?: string[]) => void;
   registerFlush: (flush: () => Promise<void>) => void;
   readOnly?: boolean;
   blockedIds: Set<number>;
@@ -313,6 +319,7 @@ export default function Comments({
   onCountChange?: (id: number, count: number) => void;
   onReadingReady?: (id: number) => void;
   targetId?: number;
+  threadOnly?: boolean;
 }) {
   const [target, setTarget] = useState<OfficialComment | null>(null);
   const [targetError, setTargetError] = useState("");
@@ -325,23 +332,23 @@ export default function Comments({
     if (targetId) void backend.children(article.item.id, article.sn, targetId).then((value) => {
       if (!live) return;
       const root = !Array.isArray(value) && "comment" in value ? value.comment : value;
-      const pending = Array.isArray(root) ? [...root] : root ? [root] : [];
+      const pending = (Array.isArray(root) ? root : root ? [root] : []).map((comment) => ({ comment, root: comment }));
       let found: OfficialComment | undefined;
       // The endpoint may return the requested reply inside its parent floor.
       while (pending.length) {
-        const comment = pending.shift()!;
+        const { comment, root } = pending.shift()!;
         if (blockedIds.has(comment.userInfo?.id)) continue;
-        if (comment.id === targetId) { found = comment; break; }
-        pending.push(...(comment.children || []));
+        if (comment.id === targetId) { found = threadOnly ? root : comment; break; }
+        pending.push(...(comment.children || []).map((child) => ({ comment: child, root })));
       }
       if (found) setTarget(found);
       else setTargetError("这条评论已删除、不可见或已被屏蔽。");
     }).catch((e) => { if (live) setTargetError(`定位评论失败：${errorText(e)}`); })
       .finally(() => { if (live) setTargetLoading(false); });
     return () => { live = false; };
-  }, [article.item.id, article.sn, targetId, blockedIds, targetRetry]);
+  }, [article.item.id, article.sn, targetId, blockedIds, targetRetry, threadOnly]);
   useEffect(() => {
-    if (!targetId || targetLoading) return;
+    if (threadOnly || !targetId || targetLoading) return;
     const frame = requestAnimationFrame(() => targetSection.current?.scrollIntoView({ block: "start" }));
     return () => cancelAnimationFrame(frame);
   }, [targetId, targetLoading, target, targetError]);
@@ -600,7 +607,7 @@ export default function Comments({
   }
   return (
     <section className="comments" ref={head} aria-label="家友评论">
-      <div className="comments-header">
+      {!threadOnly && <div className="comments-header">
         <h2>家友评论</h2>
         <span className="muted tiny">{article.item.comments || ""}</span>
         <div className="push-right comment-tabs">
@@ -630,7 +637,7 @@ export default function Comments({
             disabled={loading}
           />
         </div>
-      </div>
+      </div>}
       {error && (
         <div className="inline-error" role="alert">
           {error}
@@ -639,14 +646,14 @@ export default function Comments({
           </Button>
         </div>
       )}
-      {!page && loading && <Spinner size="tiny" label="正在读取评论" />}
-      {targetId && <div className="located-comment" ref={targetSection} aria-label="定位的评论">
-        <h3 className="comment-section-title">正在查看的评论</h3>
+      {!threadOnly && !page && loading && <Spinner size="tiny" label="正在读取评论" />}
+      {targetId && <div className={threadOnly ? "reply-thread" : "located-comment"} ref={targetSection} aria-label="定位的评论">
+        {!threadOnly && <h3 className="comment-section-title">正在查看的评论</h3>}
         {targetLoading && <Spinner size="tiny" label="正在定位评论" />}
         {targetError && <div className="inline-error" role="alert">{targetError}<Button size="small" onClick={() => setTargetRetry((value) => value + 1)}>重试定位</Button></div>}
-        {target && <Thread key={target.id} comment={target} article={article} onReply={(value) => void changeReply(value)} onError={onError} onImage={onImage} onLogin={onLogin} loggedIn={!!profile.id} readOnly={readOnly} blockedIds={blockedIds} />}
+        {target && <Thread key={target.id} comment={target} article={article} onReply={(value) => void changeReply(value)} onError={onError} onImage={onImage} onLogin={onLogin} loggedIn={!!profile.id} readOnly={readOnly} blockedIds={blockedIds} focusedId={threadOnly ? targetId : undefined} />}
       </div>}
-      {!!page?.hotComments?.length && (
+      {!threadOnly && <>{!!page?.hotComments?.length && (
         <div className="hot-comments">
           <h3 className="comment-section-title">热门评论</h3>
           {page.hotComments.filter((comment) => comment.id !== target?.id && !blockedIds.has(comment.userInfo?.id)).map((comment) => (
@@ -686,6 +693,7 @@ export default function Comments({
         </Button>
       )}
       </div>
+      </>}
       {composing && <Dialog open onOpenChange={(_, data) => {
         if (!data.open) void closeComposer();
       }}><DialogSurface className="compose-dialog"><DialogBody>

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { Button, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Spinner, Tooltip } from "@fluentui/react-components";
-import { ArrowDownloadRegular, DismissRegular, ZoomInRegular, ZoomOutRegular } from "@fluentui/react-icons";
+import { ArrowDownloadRegular, ChevronLeftRegular, ChevronRightRegular, DismissRegular, ZoomInRegular, ZoomOutRegular } from "@fluentui/react-icons";
 
 type Transform = { scale: number; x: number; y: number; fit: boolean };
 const fitted: Transform = { scale: 1, x: 0, y: 0, fit: true };
 
-export default function ImageViewer({ src, loading, error, onLoad, onError, onClose, onSave }: {
+export default function ImageViewer({ src, loading, error, onLoad, onError, onClose, onSave, index, count, onNavigate }: {
   src: string;
   loading: boolean;
   error: boolean;
@@ -14,6 +14,9 @@ export default function ImageViewer({ src, loading, error, onLoad, onError, onCl
   onError: () => void;
   onClose: () => void;
   onSave: () => void;
+  index: number;
+  count: number;
+  onNavigate: (index: number) => void;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
   const [bounds, setBounds] = useState({ width: 0, height: 0 });
@@ -40,6 +43,8 @@ export default function ImageViewer({ src, loading, error, onLoad, onError, onCl
   useEffect(() => {
     const element = viewport.current;
     if (!element) return;
+    // Changing the image remounts the surface; retain keyboard navigation after mouse clicks.
+    element.focus({ preventScroll: true });
     const observer = new ResizeObserver(() => setBounds({ width: element.clientWidth, height: element.clientHeight }));
     observer.observe(element);
     return () => observer.disconnect();
@@ -79,7 +84,12 @@ export default function ImageViewer({ src, loading, error, onLoad, onError, onCl
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   }
 
-  return <DialogSurface className="image-dialog">
+  return <DialogSurface className="image-dialog" onKeyDownCapture={(event) => {
+    if (count <= 1 || !["ArrowLeft", "ArrowRight"].includes(event.key) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault(); event.stopPropagation();
+    const next = index + (event.key === "ArrowLeft" ? -1 : 1);
+    if (next >= 0 && next < count) onNavigate(next);
+  }}>
     <DialogBody className="image-dialog-body">
       <DialogTitle action={<Button appearance="subtle" icon={<DismissRegular />} aria-label="关闭图片" onClick={onClose} />}>查看图片</DialogTitle>
       <DialogContent className="image-dialog-content">
@@ -124,6 +134,11 @@ export default function ImageViewer({ src, loading, error, onLoad, onError, onCl
             onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag} />
           {(loading || (!size.width && !error)) && <div className="image-loading"><Spinner size="tiny" label="正在读取图片" /></div>}
           {error && <span className="image-load-error" role="alert">图片暂时无法显示，请关闭后重试</span>}
+          {count > 1 && <div className="image-navigation">
+            <Button icon={<ChevronLeftRegular />} aria-label="上一张图片" disabled={index === 0} onClick={() => onNavigate(index - 1)} />
+            <output aria-live="polite">{index + 1} / {count}</output>
+            <Button icon={<ChevronRightRegular />} aria-label="下一张图片" disabled={index === count - 1} onClick={() => onNavigate(index + 1)} />
+          </div>}
         </div>
       </DialogContent>
       <div className="image-footer">
@@ -139,7 +154,7 @@ export default function ImageViewer({ src, loading, error, onLoad, onError, onCl
           </div>
           <Button className="image-save" icon={<ArrowDownloadRegular />} onClick={onSave}>保存图片</Button>
         </DialogActions>
-        <div className="image-help"><span id={helpId}>滚轮缩放 · 放大后拖动 · + / − 缩放 · 0 适合窗口</span><span className="image-dimensions">{ready ? `${size.width} × ${size.height}` : ""}</span></div>
+        <div className="image-help"><span id={helpId}>{count > 1 ? "← / → 切换图片 · " : ""}滚轮缩放 · 放大后拖动 · + / − 缩放 · 0 适合窗口</span><span className="image-dimensions">{ready ? `${size.width} × ${size.height}` : ""}</span></div>
       </div>
     </DialogBody>
   </DialogSurface>;

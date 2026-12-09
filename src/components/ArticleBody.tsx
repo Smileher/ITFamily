@@ -108,7 +108,7 @@ export default function ArticleBody({
   html: string;
   showImages?: boolean;
   onArticle: (id: number) => void;
-  onImage: (sourceUrl: string, displayUrl?: string) => void;
+  onImage: (sourceUrl: string, displayUrl?: string, gallery?: string[]) => void;
   onError: (text: string) => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
@@ -235,7 +235,7 @@ export default function ArticleBody({
           event.preventDefault();
           if (image.dataset.imageState === "error") { retries.current.get(image)?.(); return; }
           const url = image.dataset.originalSrc;
-          if (url) onImage(url, image.src);
+          if (url) onImage(url, image.src, Array.from(root.current!.querySelectorAll<HTMLImageElement>("img[data-original-src]")).map((item) => item.dataset.originalSrc!));
           return;
         }
         if (!anchor) return;

@@ -385,9 +385,10 @@ export default function AccountCenter({
                                     : onPost(row.postId!, row.commentId)
                                 }
                               >
-                                {row.commentId ? "查看此评论" : row.newsId ? "打开原文" : "打开帖子"}
+                                {row.commentId ? "展开回帖" : row.newsId ? "打开原文" : "打开帖子"}
                               </Button>
                             )}
+                            {row.commentId && !row.deleted && (row.newsId || row.postId) && <Button appearance="subtle" size="small" onClick={() => row.newsId ? onArticle(row.newsId) : onPost(row.postId!)}>{row.newsId ? "打开原文" : "打开原帖"}</Button>}
                             {row.deleted && (
                               <span className="muted tiny">原文已删除</span>
                             )}
