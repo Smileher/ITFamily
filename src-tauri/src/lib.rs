@@ -908,25 +908,29 @@ pub fn run() {
                 store::Store::open(app.path().app_local_data_dir()?).map_err(|e| e.message)?,
             );
             let mut warnings = Vec::new();
-            #[cfg(windows)]
-            if let Some(main) = app.get_window("main") {
-                if window_state::restore(&main).is_err() {
-                    warnings.push("窗口位置无法恢复，已使用默认布局".into());
-                }
-            }
             if diagnostic_error.is_some() { warnings.push("诊断日志暂不可用，请检查应用数据目录的写入权限".into()); }
             let auth = Arc::new(Auth::load(&store.root).unwrap_or_else(|error| {
                 warnings.push(error.message);
                 Auth::empty()
             }));
             let api = Arc::new(Api::new(store, auth).map_err(|e| e.message)?);
+            appearance::apply(app.handle(), &api.store.settings().unwrap_or_default().theme);
+            #[cfg(windows)]
+            if let Some(main) = app.get_window("main") {
+                if window_state::restore(&main).is_err() {
+                    warnings.push("窗口位置无法恢复，已使用默认布局".into());
+                }
+            }
             #[cfg(target_os = "linux")]
             if background::setup(app.handle()).is_err() {
                 diagnostics::record("tray_unavailable", serde_json::json!({}));
                 warnings.push("当前桌面环境未提供托盘入口，请保持窗口打开或关闭后台运行".into());
             }
             app.manage(AppState { api, warnings, notices: tokio::sync::Mutex::new(notices::NoticeState::default()), notice_status: std::sync::Mutex::new(notices::empty_status()), notice_wake: tokio::sync::Notify::new(), update_lock: tokio::sync::Mutex::new(()) });
-            appearance::apply(app.handle(), &app.state::<AppState>().api.store.settings().unwrap_or_default().theme);
+            if let Some(main) = app.get_window("main") {
+                // The configured window stays hidden until its theme and saved placement are ready.
+                main.show()?;
+            }
             #[cfg(not(target_os = "linux"))]
             background::setup(app.handle())?;
             #[cfg(any(target_os = "macos", target_os = "linux"))]

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { Button, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Spinner, Tooltip } from "@fluentui/react-components";
 import { ArrowDownloadRegular, ChevronLeftRegular, ChevronRightRegular, DismissRegular, ZoomInRegular, ZoomOutRegular } from "@fluentui/react-icons";
@@ -6,7 +6,8 @@ import { ArrowDownloadRegular, ChevronLeftRegular, ChevronRightRegular, DismissR
 type Transform = { scale: number; x: number; y: number; fit: boolean };
 const fitted: Transform = { scale: 1, x: 0, y: 0, fit: true };
 
-export default function ImageViewer({ src, loading, error, onLoad, onError, onClose, onSave, index, count, onNavigate }: {
+export default function ImageViewer({ source, src, loading, error, onLoad, onError, onClose, onSave, index, count, onNavigate }: {
+  source: string;
   src: string;
   loading: boolean;
   error: boolean;
@@ -43,12 +44,21 @@ export default function ImageViewer({ src, loading, error, onLoad, onError, onCl
   useEffect(() => {
     const element = viewport.current;
     if (!element) return;
-    // Changing the image remounts the surface; retain keyboard navigation after mouse clicks.
     element.focus({ preventScroll: true });
     const observer = new ResizeObserver(() => setBounds({ width: element.clientWidth, height: element.clientHeight }));
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+
+  // Reset only image state; keeping the surface mounted avoids backdrop/focus flashes.
+  useLayoutEffect(() => {
+    setSize({ width: 0, height: 0 });
+    setTransform(fitted);
+    setDragging(false);
+    drag.current = null;
+    suppressClick.current = false;
+    viewport.current?.focus({ preventScroll: true });
+  }, [source]);
 
   const zoom = useCallback((value: number, relative: boolean, clientX?: number, clientY?: number) => {
     if (!ready) return;
@@ -84,7 +94,7 @@ export default function ImageViewer({ src, loading, error, onLoad, onError, onCl
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   }
 
-  return <DialogSurface className="image-dialog" onKeyDownCapture={(event) => {
+  return <DialogSurface className="image-dialog" backdrop={{ className: "image-backdrop" }} onKeyDownCapture={(event) => {
     if (count <= 1 || !["ArrowLeft", "ArrowRight"].includes(event.key) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault(); event.stopPropagation();
     const next = index + (event.key === "ArrowLeft" ? -1 : 1);
@@ -109,7 +119,7 @@ export default function ImageViewer({ src, loading, error, onLoad, onError, onCl
               });
             }
           }}>
-          <img src={src} alt="文章或评论中的图片" draggable={false} title="单击切换原始大小与适合窗口"
+          <img key={source} src={src} alt="文章或评论中的图片" draggable={false} title="单击切换原始大小与适合窗口"
             style={{ width: size.width ? size.width * current.scale : undefined, height: size.height ? size.height * current.scale : undefined, visibility: ready ? "visible" : "hidden", transform: `translate(-50%, -50%) translate(${current.x}px, ${current.y}px)` }}
             onLoad={(event) => { setSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight }); onLoad(); }}
             onError={onError}

@@ -1228,9 +1228,17 @@
 
 .app .article-return { position: sticky; top: 0; z-index: 3; flex-shrink: 0; padding: 4px 14px; min-height: 44px; background: var(--canvas); border-bottom: 1px solid var(--border); }
 .app .article-return .back-to-list { display: inline-flex !important; }
-.image-navigation { position: absolute; inset: auto 12px 12px; display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
-.image-navigation > * { pointer-events: auto; }
-.image-navigation output { padding: 3px 12px; border-radius: 16px; color: white; background: #0009; }
+.image-dialog, .image-backdrop { animation-duration: 0s !important; }
+.image-navigation { position: absolute; inset: 0; pointer-events: none; }
+.image-navigation > button { position: absolute; top: 50%; transform: translateY(-50%); width: clamp(36px, 4vw, 48px); min-width: 0; max-width: none; height: clamp(36px, 4vw, 48px); padding: 0; border-radius: 50%; border: 1px solid #ffffff40; background: #171a20b8; color: white; box-shadow: 0 4px 16px #0004; pointer-events: auto; transition: background .15s, box-shadow .15s; }
+.image-navigation .fui-Button__icon, .image-navigation .fui-Button__icon svg { color: inherit; }
+.image-navigation > button:not(:disabled) { color: white; }
+.image-navigation > button:first-child { left: 16px; }
+.image-navigation > button:last-child { right: 16px; }
+.image-navigation > button:hover:not(:disabled) { background: #171a20ed; box-shadow: 0 4px 20px #0006; }
+.image-navigation > button:disabled { color: #ffffff60; background: #171a2070; box-shadow: none; }
+.image-navigation > button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.image-navigation output { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); padding: 4px 14px; border: 1px solid #ffffff20; border-radius: 20px; color: white; background: #171a20c9; font-variant-numeric: tabular-nums; }
 .profile-entry-actions { display: flex; gap: 12px; margin-top: 12px; }
 .reply-details-dialog { width: min(1000px, calc(100vw - 32px)) !important; max-width: 1000px !important; }
 .reply-details-dialog .fui-DialogContent { max-height: 75vh; overflow-y: auto; }

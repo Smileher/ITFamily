@@ -85,12 +85,12 @@ fn ensure_main(app: &AppHandle) -> Result<()> {
                 .title(format!("ITFamily · IT之家第三方客户端 · 非官方 · v{}", app.package_info().version))
                 .build().map_err(AppError::storage)?;
             let webview: &tauri::Webview = window.as_ref();
+            crate::restrict_webview(webview).map_err(AppError::storage)?;
+            crate::appearance::apply_saved(&webview.window());
             #[cfg(windows)]
             if crate::window_state::restore(&webview.window()).is_err() {
                 eprintln!("窗口位置无法恢复，已使用默认布局");
             }
-            crate::restrict_webview(webview).map_err(AppError::storage)?;
-            crate::appearance::apply_saved(&webview.window());
             webview.window().clone()
         }
     };

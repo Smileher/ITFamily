@@ -79,6 +79,55 @@ async function fixture() {
 }
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 async function closeViewer(page) { await button(page, "关闭图片").click(); await page.locator(".image-dialog").waitFor({ state: "hidden" }); }
+test("galleryNavigation_keepsSurfaceAndBackdropStable_withCenteredControlsAndResetZoom", async () => {
+  const { page, errors } = await fixture();
+  try {
+    await page.locator(".news-row").first().click();
+    await page.locator(".article-body img").first().click();
+    await page.waitForFunction(() => document.querySelector(".image-view img")?.style.visibility === "visible");
+    await page.evaluate(() => {
+      window.__galleryNodes = [document.querySelector(".image-dialog"), document.querySelector(".image-backdrop")];
+    });
+    const verify = async () => {
+      const geometry = await page.evaluate(() => {
+        const view = document.querySelector(".image-view").getBoundingClientRect();
+        return {
+          stable: window.__galleryNodes.every((node) => node.isConnected),
+          buttons: Array.from(document.querySelectorAll(".image-navigation > button"), (node) => {
+            const rect = node.getBoundingClientRect();
+            return { offset: Math.abs(rect.y + rect.height / 2 - view.y - view.height / 2), inside: rect.x >= view.x && rect.right <= view.right, round: Math.abs(rect.width - rect.height) < 1, contrast: node.disabled || getComputedStyle(node.querySelector("svg")).color === "rgb(255, 255, 255)" };
+          }),
+          fitted: document.querySelector(".image-size-controls button").getAttribute("aria-pressed"),
+        };
+      });
+      assert.equal(geometry.stable, true, "switching retains the same surface and backdrop nodes");
+      assert.equal(geometry.fitted, "true", "each selected image starts fitted");
+      assert.equal(geometry.buttons.length, 2);
+      assert.ok(geometry.buttons.every((value) => value.offset < 1 && value.inside), "arrows stay centered inside the image viewport");
+      assert.ok(geometry.buttons.every((value) => value.round), "arrow controls keep a circular shape");
+      assert.ok(geometry.buttons.every((value) => value.contrast), "enabled arrows remain white on their dark background");
+    };
+    await verify();
+    await button(page, "原始大小").click();
+    for (let index = 0; index < 4; index++) {
+      await button(page, "下一张图片").click();
+      await page.waitForFunction(() => document.querySelector(".image-navigation output")?.textContent === "2 / 2");
+      await verify();
+      await page.keyboard.press("ArrowLeft");
+      await page.waitForFunction(() => document.querySelector(".image-navigation output")?.textContent === "1 / 2");
+      await verify();
+    }
+    await page.setViewportSize({ width: 375, height: 700 });
+    await verify();
+    await fs.mkdir("test-results", { recursive: true });
+    await page.screenshot({ path: "test-results/gallery-controls-mobile.png" });
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.screenshot({ path: "test-results/gallery-controls-desktop.png" });
+    await closeViewer(page);
+    assert.equal(await page.locator(".image-backdrop").count(), 0);
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
 async function checkGallery(page, count, original) {
   await page.locator(".image-navigation output").waitFor();
   assert.equal(await page.locator(".image-navigation output").innerText(), `1 / ${count}`);

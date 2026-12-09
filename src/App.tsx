@@ -1399,7 +1399,7 @@ export default function App() {
           if (!data.open) closeImage();
         }}
       >
-        <ImageViewer key={image.source} src={image.display} loading={imageLoading} error={imageError}
+        <ImageViewer source={image.source} src={image.display} loading={imageLoading} error={imageError}
           index={image.sources.indexOf(image.source)} count={image.sources.length}
           onNavigate={(index) => showImage(image.sources[index], undefined, image.sources)}
           onLoad={() => setImageError(false)} onError={() => setImageError(true)} onClose={closeImage}

@@ -76,6 +76,68 @@ if ('${action}' -eq 'normal') {
   return JSON.parse(result.stdout);
 }
 
+async function firstVisible(start) {
+  // Install the show-event hook before launch so a default-size flash cannot pass.
+  const script = `
+Add-Type -TypeDefinition @'
+using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+public class FirstVisible {
+  delegate void Callback(IntPtr hook, uint ev, IntPtr h, int obj, int child, uint thread, uint time);
+  [StructLayout(LayoutKind.Sequential)] struct Point { public int X, Y; }
+  [StructLayout(LayoutKind.Sequential)] struct Rect { public int Left, Top, Right, Bottom; }
+  [StructLayout(LayoutKind.Sequential)] struct Placement { public int Length, Flags, Show; public Point Min, Max; public Rect Normal; }
+  [StructLayout(LayoutKind.Sequential)] struct Msg { public IntPtr H; public uint M; public UIntPtr W; public IntPtr L; public uint T; public Point P; public uint Private; }
+  [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr module, Callback fn, uint pid, uint thread, uint flags);
+  [DllImport("user32.dll")] static extern bool UnhookWinEvent(IntPtr hook);
+  [DllImport("user32.dll")] static extern int GetMessage(out Msg msg, IntPtr h, uint min, uint max);
+  [DllImport("user32.dll")] static extern void PostQuitMessage(int code);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder text, int count);
+  [DllImport("user32.dll")] static extern bool GetWindowPlacement(IntPtr h, ref Placement p);
+  [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+  public static void Watch(string executable) {
+    SetThreadDpiAwarenessContext(new IntPtr(-4));
+    Callback fn = (hook, ev, h, obj, child, thread, time) => {
+      if (obj != 0 || child != 0) return;
+      var title = new StringBuilder(300); GetWindowText(h, title, 300);
+      if (!title.ToString().StartsWith("ITFamily")) return;
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      try { if (!String.Equals(Process.GetProcessById((int)pid).MainModule.FileName, executable, StringComparison.OrdinalIgnoreCase)) return; } catch { return; }
+      var p = new Placement(); p.Length = Marshal.SizeOf(p);
+      if (!GetWindowPlacement(h, ref p)) return;
+      Console.WriteLine("{\\"normal_position\\":[" + p.Normal.Left + "," + p.Normal.Top + "," + p.Normal.Right + "," + p.Normal.Bottom + "],\\"maximized\\":" + (p.Show == 3 ? "true" : "false") + "}");
+      PostQuitMessage(0);
+    };
+    var installed = SetWinEventHook(0x8002, 0x8002, IntPtr.Zero, fn, 0, 0, 0);
+    if (installed == IntPtr.Zero) throw new Exception("Window show hook unavailable");
+    Console.WriteLine("ready");
+    Msg message; while (GetMessage(out message, IntPtr.Zero, 0, 0) > 0) {}
+    UnhookWinEvent(installed); GC.KeepAlive(fn);
+  }
+}
+'@
+[FirstVisible]::Watch('${path.resolve(executable).replaceAll("'", "''")}')
+`;
+  const watcher = spawn("pwsh", ["-NoProfile", "-Command", script], { windowsHide: true });
+  let output = "", errors = "", timer;
+  watcher.stderr.on("data", (value) => { errors += value; });
+  try {
+    const shown = new Promise((resolve, reject) => {
+      watcher.stdout.on("data", (value) => {
+        output += value;
+        if (output.includes("ready") && !output.includes("started")) { output += "started\n"; start(); }
+        const line = output.split(/\r?\n/).find((line) => line.startsWith("{"));
+        if (line) resolve(JSON.parse(line));
+      });
+      watcher.on("exit", (code) => { if (code !== 0) reject(new Error(errors || `show hook exited ${code}`)); });
+    });
+    return await Promise.race([shown, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`No initial window show observed: ${errors}`)), 30000); })]);
+  } finally { clearTimeout(timer); watcher.kill(); }
+}
+
 test("native_window_memory_survives_tray_recreation_process_exit_and_minimization", { timeout: 240000 }, async () => {
   assert.ok(executable, "Set ITHOME_WINDOW_EXE to a build using the windowtest identifier");
   assert.ok((await fs.readFile(executable)).includes(Buffer.from(identifier)), "Never use the user's normal app identity");
@@ -124,8 +186,14 @@ test("native_window_memory_survives_tray_recreation_process_exit_and_minimizatio
     else assert.equal(child.exitCode, null, "window destruction retains the notification process");
   }
   async function reopen(child) {
-    const next = launch();
-    await new Promise((resolve, reject) => next.once("exit", (code) => code === 0 ? resolve() : reject(new Error(`Second instance exited ${code}`))));
+    const saved = JSON.parse(await fs.readFile(path.join(data, "window-state.json"), "utf8"));
+    let exited;
+    const shown = await firstVisible(() => {
+      const next = launch();
+      exited = new Promise((resolve, reject) => next.once("exit", (code) => code === 0 ? resolve() : reject(new Error(`Second instance exited ${code}`))));
+    });
+    assert.deepEqual(shown, saved, "background recreation first appears with the saved placement");
+    await exited;
     return connect(child);
   }
   async function themeMatches(page, expected) {
@@ -168,7 +236,8 @@ test("native_window_memory_survives_tray_recreation_process_exit_and_minimizatio
     assert.deepEqual(placement(child.pid), { normal_position: expected, maximized: true }, "minimized maximized window reopens visibly maximized");
     await call(page, "save_settings", { settings: { ...(await call(page, "bootstrap")).settings, backgroundNotifications: false } });
     await close(child, page, true);
-    child = launch();
+    const firstMaximized = await firstVisible(() => { child = launch(); });
+    assert.deepEqual(firstMaximized, { normal_position: expected, maximized: true }, "the first visible frame already has the saved maximized placement");
     page = await connect(child);
     assert.deepEqual(placement(child.pid), { normal_position: expected, maximized: true }, "new process restores maximization");
     await themeMatches(page, "dark");
@@ -177,7 +246,8 @@ test("native_window_memory_survives_tray_recreation_process_exit_and_minimizatio
     assert.deepEqual(placement(child.pid), { normal_position: expected, maximized: false }, "restoring preserves the original normal geometry");
     const moved = placement(child.pid, "normal", 140, 100).normal_position;
     await close(child, page, true);
-    child = launch();
+    const firstNormal = await firstVisible(() => { child = launch(); });
+    assert.deepEqual(firstNormal, { normal_position: moved, maximized: false }, "the first visible frame already has the saved normal placement");
     page = await connect(child);
     assert.deepEqual(placement(child.pid), { normal_position: moved, maximized: false }, "new process restores the moved normal window");
     assert.deepEqual(JSON.parse(await fs.readFile(path.join(data, "window-state.json"), "utf8")), { normal_position: moved, maximized: false });

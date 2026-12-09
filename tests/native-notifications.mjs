@@ -33,7 +33,12 @@ test("native_background_releases_webview_delivers_delayed_test_and_restores_wind
         browser = await chromium.connectOverCDP(endpoint);
         for (let j = 0; j < 30; j++) {
           const page = browser.contexts()[0]?.pages().find((page) => /localhost|127\.0\.0\.1/.test(page.url()));
-          if (page) { await page.waitForFunction(() => !!window.__TAURI_INTERNALS__); return page; }
+          if (page) {
+            await page.waitForFunction(() => !!window.__TAURI_INTERNALS__);
+            await page.locator(".app").waitFor();
+            await page.locator("#startup-splash").waitFor({ state: "detached", timeout: 45000 });
+            return page;
+          }
           await delay(200);
         }
       } catch {}
