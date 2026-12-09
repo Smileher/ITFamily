@@ -1,5 +1,12 @@
 # 验证记录
 
+## 评论提交状态修复（2026-12-09，0.1.13 本地测试包）
+
+- 提交成功后的评论刷新改为后台执行，避免刷新未完成时输入窗口一直停留在“提交中…”。成功响应未附带评论内容时，按钮显示“已提交”，保留原有草稿处理规则。
+- `ITHOME_FIXTURES_ONLY=1 node --experimental-strip-types tests/features-smoke.mjs` 通过，包含 `commentSubmitPendingPreventsDuplicate`、`commentSuccessDoesNotWaitForRefresh`、`commentRefreshFailureKeepsSubmissionSuccess`、`commentAcceptedWithoutContentIsVisible`、`commentUncertainRetainsDraft`；挂起刷新用例在修改前复现窗口无法关闭。
+- `pnpm build` 与 `pnpm test` 通过，42 项逻辑测试通过。写入验证仅使用合成响应，没有发布真实评论；真实账号提交效果仍需用户使用新 exe 核验。
+- `scripts/build-release.ps1 -Architecture x64 -PortableOnly` 成功，交付 `ITFamily_0.1.13_x64_comment-fix.exe`；包含此前的消息页修复，版本、依赖、接口及更新通道未改变。差异空白检查与本次文件的乱码特征扫描通过。
+
 ## 消息修复专项（2026-12-09，0.1.13 本地测试包）
 
 | 检查 | 实际结果 |

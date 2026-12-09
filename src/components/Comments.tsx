@@ -577,7 +577,6 @@ export default function Comments({
       );
       setSaved(true);
       setDraftStatus(result.message || "已提交，等待官方结果");
-      await load();
       if (result.content) {
         pending.current = {
           id: article.item.id,
@@ -592,6 +591,8 @@ export default function Comments({
       } else {
         setDraftStatus((result.message || "已提交") + " · 草稿保留");
       }
+      // Submission is already confirmed; a slow refresh must not block the composer.
+      void load();
     } catch (e) {
       onError(errorText(e));
     } finally {
@@ -751,7 +752,7 @@ export default function Comments({
               !allowed || sending || saved || readOnly || (!body.trim() && !!profile.id)
             }
           >
-            {sending ? "提交中…" : profile.id ? "发表评论" : "登录后评论"}
+            {sending ? "提交中…" : saved ? "已提交" : profile.id ? "发表评论" : "登录后评论"}
           </Button>
         </div>
       </div></DialogContent>

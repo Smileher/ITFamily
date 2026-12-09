@@ -5,6 +5,7 @@ import { defaultSettings } from "../src/types.ts";
 import { checkAccountNavigation } from "./account-navigation.mjs";
 import { checkReplyProfiles } from "./reply-profiles.mjs";
 import { checkCommentFixes } from "./comment-fixes.mjs";
+import { checkCommentSubmission } from "./comment-submission.mjs";
 import { checkAboutUpdates } from "./about-updates.mjs";
 import { checkThemeUI } from "./theme-ui.mjs";
 import { checkDiagnostics } from "./diagnostics-ui.mjs";
@@ -162,6 +163,13 @@ try {
           if (command === "device_tail") return { official: { deviceName: "Windows客户端" }, detectedModel: "测试电脑型号" };
           if (command === "test_notification") { state.calls.push({ command }); return; }
           if (command === "vote_comment") { state.calls.push({ command, ...args }); return { success: true, message: args.cancel ? "0" : "1" }; }
+          if (command === "submit_comment") {
+            state.calls.push({ command, ...args });
+            if (state.submitCase === "pending") await new Promise((resolve) => { state.releaseSubmit = resolve; });
+            if (state.submitCase === "uncertain") throw { message: "发送结果待确认，请先刷新评论核对；草稿已保留，不会自动重发" };
+            state.commentRefreshActive = true;
+            return { success: true, message: "合成提交成功", content: state.submitCase === "without-content" ? null : comment(9000, 1) };
+          }
           if (command === "save_draft") { state.newsDrafts[`${args.id}:${args.reply}`] = args.body; sessionStorage.setItem("fixture-news-drafts", JSON.stringify(state.newsDrafts)); return; }
           if (command === "plugin:event|listen") {
             state.listeners[args.event] = args.handler;
@@ -202,6 +210,10 @@ try {
               stale: false,
               savedAt: Date.now() / 1000,
             };
+          if (command === "get_comments" && state.commentRefreshActive) {
+            if (state.commentRefreshCase === "pending") await new Promise((resolve) => { state.releaseCommentRefresh = resolve; });
+            if (state.commentRefreshCase === "error") throw new Error("合成评论刷新失败");
+          }
           if (command === "get_comments" && state.commentFixFixtures) {
             const root = { ...comment(8000, 1), children: [comment(8001, 1)] };
             return { newsId: 1000, canComment: true, comments: [root, { ...root, id: 8002, children: [] }], hotComments: [root] };
@@ -423,6 +435,7 @@ try {
   await fixture.locator(".comments").getByRole("button", { name: "写评论", exact: true }).click();
   await fixture.waitForFunction(() => document.querySelector('[aria-label="评论草稿"]')?.value === "新闻评论草稿恢复测试");
   await fixture.getByRole("button", { name: "取消评论", exact: true }).click();
+  const commentSubmission = await checkCommentSubmission(fixture);
   const feedWidth = (await fixture.locator(".feed-pane").boundingBox()).width;
   const handle = await fixture.locator(".splitter").boundingBox();
   await fixture.mouse.move(handle.x + handle.width / 2, 200);
@@ -739,6 +752,7 @@ try {
     ...accountNavigation,
     ...replyProfiles,
     ...commentFixes,
+    ...commentSubmission,
     aboutWebsiteAndUpdate: "pass",
     cloudFavoritePagination: "pass",
     cloudFavoriteRemoval: "pass",
